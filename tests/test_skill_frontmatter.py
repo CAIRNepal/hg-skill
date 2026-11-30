@@ -26,6 +26,13 @@ def test_stage_skill_is_internal_and_otherwise_valid(stage):
     assert fm["disable-model-invocation"] is True
 
 
+def test_contributor_skill_makes_bootstrap_its_first_step():
+    body = (SKILLS / "heritagegraph-contribute" / "SKILL.md").read_text(encoding="utf-8")
+    assert "scripts/bootstrap.py" in body
+    assert body.index("scripts/bootstrap.py") < body.index("**Check Readiness")
+    assert "VERSION" in body and "stage skills" in body.lower()
+
+
 def test_contributor_skill_is_public():
     fm = frontmatter(SKILLS / "heritagegraph-contribute" / "SKILL.md")
     assert fm["name"] == "heritagegraph-contribute"
