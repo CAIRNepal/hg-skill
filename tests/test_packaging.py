@@ -89,3 +89,23 @@ def test_doctor_reports_missing_requests_without_traceback(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert rc is False
     assert "requests" in out
+
+
+def test_doctor_and_run_fail_clearly_without_repo_layout(monkeypatch, tmp_path, capsys):
+    from hg import doctor
+
+    monkeypatch.setattr(doctor, "REPO_ROOT", tmp_path)
+    rep = doctor.run_doctor(check_network=False, verbose=False)
+    assert rep["healthy"] is False
+    assert any("editable" in e for e in rep["errors"])
+    assert cli.main(["run", str(tmp_path / "x.csv")]) == 1
+    assert "pip install -e" in capsys.readouterr().err
+
+
+def test_hg_run_rejects_missing_mirror_up_front(tmp_path, capsys):
+    src = tmp_path / "m.csv"
+    src.write_text("id,name\n1,A\n", encoding="utf-8")
+    rc = cli.main(["run", str(src), "--run-dir", str(tmp_path / "run"), "--mirror", str(tmp_path / "typo.nt")])
+    assert rc == 1
+    assert "Mirror snapshot not found" in capsys.readouterr().err
+    assert not (tmp_path / "run").exists()

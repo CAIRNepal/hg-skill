@@ -98,6 +98,16 @@ def cmd_bundle(args: argparse.Namespace) -> int:
 
 
 def cmd_run(args: argparse.Namespace) -> int:
+    from hg.doctor import check_repo_layout
+
+    layout_err = check_repo_layout()
+    if layout_err:
+        print(layout_err, file=sys.stderr)
+        return 1
+    if args.mirror and not Path(args.mirror).is_file():
+        print(f"Mirror snapshot not found or not a file: {args.mirror}", file=sys.stderr)
+        return 1
+
     pipeline_script = SKILLS_DIR / "00_heritage-to-rdf" / "scripts" / "run_pipeline.py"
     if str(pipeline_script.parent) not in sys.path:
         sys.path.insert(0, str(pipeline_script.parent))
