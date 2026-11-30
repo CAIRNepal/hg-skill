@@ -70,6 +70,7 @@ def run_pipeline(
     base_uri: str = "https://cair-nepal.org/heritagegraph/",
     shapes: Optional[Union[str, Path]] = None,
     interactive: bool = False,
+    force: bool = False,
 ) -> Tuple[int, Path]:
     """Run pipeline stages sequentially inside an isolated RunWorkspace.
 
@@ -79,8 +80,8 @@ def run_pipeline(
     inp = Path(input_path) if input_path else None
 
     if run_dir:
-        if inp and inp.is_file() and not (Path(run_dir) / "manifest.json").exists():
-            ws = RunWorkspace.init(inp, run_dir=run_dir)
+        if inp and inp.is_file() and (force or not (Path(run_dir) / "manifest.json").exists()):
+            ws = RunWorkspace.init(inp, run_dir=run_dir, force=force)
         else:
             ws = RunWorkspace(run_dir)
     elif inp and inp.is_dir():
@@ -99,10 +100,10 @@ def run_pipeline(
     validator_dir = find_skill_dir("heritage-shacl-validate")
 
     # Stage 0: Ingestion if raw file exists and 00_preprocessed.json missing
-    if inp and inp.is_file() and inp.suffix.lower() in (".pdf", ".csv", ".tsv", ".xlsx", ".json") and not ws.artifact_path(0).exists():
+    if inp and inp.is_file() and inp.suffix.lower() in (".pdf", ".csv", ".tsv", ".xlsx", ".json") and (force or not ws.artifact_path(0).exists()):
         rc = run_subcommand([
             sys.executable, extract_dir / "scripts" / "ingest_raw.py",
-            str(inp), "--run-dir", str(ws.run_dir)
+            str(inp), "--run-dir", str(ws.run_dir), "--use-existing"
         ], ws)
         if rc != 0:
             ws.finalize(status="failed", summary={"failed_stage": "stage_00_ingest"})
@@ -217,6 +218,8 @@ def main():
     ap.add_argument("--base", default="https://cair-nepal.org/heritagegraph/", help="Base URI for local minting")
     ap.add_argument("--shapes", default=None, help="Path to SHACL shapes file")
     ap.add_argument("--interactive", "-i", action="store_true", help="Launch interactive human review in Stage 2")
+    ap.add_argument("--force", action="store_true",
+                    help="Re-initialise an existing run directory (previous manifest is archived)")
     args = ap.parse_args()
 
     rc, _ = run_pipeline(
@@ -226,6 +229,7 @@ def main():
         base_uri=args.base,
         shapes=args.shapes,
         interactive=args.interactive,
+        force=args.force,
     )
     return rc
 
