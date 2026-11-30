@@ -19,7 +19,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest==9.1.1"]
+dev = ["pytest==9.1.1", "linkml-runtime==1.12.0"]
 
 [project.scripts]
 hg = "hg.cli:main"
