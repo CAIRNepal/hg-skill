@@ -163,3 +163,40 @@ def test_ingest_cli_refuses_existing_run_dir_unless_force(tmp_path):
     assert r.returncode != 0 and "--force" in r.stderr
     assert subprocess.run(cmd + ["--force"]).returncode == 0
     assert len(list((run_dir / "archive").glob("manifest.*.json"))) == 1
+
+
+def test_force_with_different_source_archives_stale_stage_artifacts(tmp_path):
+    a = tmp_path / "a.csv"
+    a.write_text("id,name\n1,A\n", encoding="utf-8")
+    b = tmp_path / "b.csv"
+    b.write_text("id,name\n2,B\n", encoding="utf-8")
+    run_dir = tmp_path / "run"
+    ws = RunWorkspace.init(a, run_dir=run_dir)
+    for idx in (1, 2, 3):
+        ws.artifact_path(idx).write_text("old", encoding="utf-8")
+    ws2 = RunWorkspace.init(b, run_dir=run_dir, force=True)
+    for idx in (1, 2, 3):
+        assert not ws2.artifact_path(idx).exists()
+    assert len(list((run_dir / "archive").glob("artifacts.*/01_extracted.json"))) == 1
+
+
+def test_force_with_same_source_keeps_artifacts(tmp_path):
+    a = _csv(tmp_path)
+    run_dir = tmp_path / "run"
+    ws = RunWorkspace.init(a, run_dir=run_dir)
+    ws.artifact_path(1).write_text("keep", encoding="utf-8")
+    RunWorkspace.init(a, run_dir=run_dir, force=True)
+    assert ws.artifact_path(1).read_text(encoding="utf-8") == "keep"
+
+
+def test_hg_run_force_with_new_source_does_not_reuse_old_extraction(tmp_path, capsys):
+    a = _csv(tmp_path)
+    b = tmp_path / "b.csv"
+    b.write_text("id,name\n2,Other\n", encoding="utf-8")
+    run_dir = tmp_path / "run"
+    ws = RunWorkspace.init(a, run_dir=run_dir)
+    ws.artifact_path(1).write_text("{}", encoding="utf-8")
+    rc = cli_main(["run", str(b), "--run-dir", str(run_dir), "--force"])
+    assert rc != 0
+    assert not ws.artifact_path(1).exists()
+    assert "Stage 1 extraction required" in capsys.readouterr().err

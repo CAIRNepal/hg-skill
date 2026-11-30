@@ -320,7 +320,12 @@ class RunWorkspace:
                         f"Run directory {resolved} already has a manifest.json; "
                         "pass --force to archive it and start over."
                     )
+                old_sha = ws.load_manifest().get("source", {}).get("sha256")
                 ws._archive_manifest()
+                src_p = Path(source_path) if source_path else None
+                new_sha = compute_sha256(src_p) if src_p and src_p.is_file() else None
+                if old_sha != new_sha:
+                    ws._archive_stage_artifacts()
             ws._write_initial_manifest(source_path, schema_version)
         return ws
 
@@ -339,6 +344,19 @@ class RunWorkspace:
             n += 1
         os.replace(self.manifest_path, dest)
         return dest
+
+    def _archive_stage_artifacts(self) -> None:
+        """Move derived artifacts 01-06 of a previous, different source into archive/.
+
+        Without this a re-initialised run would validate and map outputs of the old source.
+        """
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        dest = self.run_dir / "archive" / f"artifacts.{stamp}"
+        for idx in range(1, 7):
+            p = self.artifact_path(idx)
+            if p.exists():
+                dest.mkdir(parents=True, exist_ok=True)
+                os.replace(p, dest / p.name)
 
     def _write_initial_manifest(self, source_path, schema_version: str) -> None:
         resolved = self.run_dir
