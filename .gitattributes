@@ -1,2 +1,2 @@
-﻿tests/golden/* text eol=lf
+tests/golden/* text eol=lf
 tests/fixtures/*.ttl text eol=lf
