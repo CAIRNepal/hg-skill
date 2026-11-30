@@ -2,6 +2,8 @@
 name: heritage-to-rdf
 description: Turn raw cultural-heritage data into a validated RDF knowledge graph in Turtle (.ttl).
 disable-model-invocation: true
+metadata:
+  internal: true
 ---
 
 # Heritage to RDF Pipeline

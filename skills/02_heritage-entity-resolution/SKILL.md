@@ -4,6 +4,8 @@ description: >-
   Reconcile extracted heritage entities against gazetteers, Getty vocabularies, and Wikidata.
   Stage 2 of the heritage-to-rdf pipeline, appending confidence scores and authoritative URIs.
 disable-model-invocation: true
+metadata:
+  internal: true
 ---
 
 # Heritage Entity Resolution (Stage 2)
