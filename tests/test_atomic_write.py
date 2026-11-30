@@ -1,4 +1,5 @@
 """Atomic writes for Stage Artifacts and bundle files (ticket #48, spec #45)."""
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -68,3 +69,63 @@ def test_temp_names_do_not_collide_across_processes(tmp_path):
     assert names[0] != names[1]
     assert all(Path(n).parent == tmp_path for n in names)
     assert all(Path(n).name != "manifest.tmp" for n in names)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX permission bits")
+def test_atomic_write_applies_umask_default_and_keeps_existing_mode(tmp_path):
+    from run_workspace import _UMASK, atomic_write_text
+
+    new = tmp_path / "new.txt"
+    atomic_write_text(new, "x")
+    assert (new.stat().st_mode & 0o777) == (0o666 & ~_UMASK)
+    old = tmp_path / "old.txt"
+    old.write_text("a")
+    old.chmod(0o640)
+    atomic_write_text(old, "b")
+    assert (old.stat().st_mode & 0o777) == 0o640
+
+
+def test_break_stale_lock_puts_back_a_fresh_lock(tmp_path):
+    from run_workspace import _break_stale_lock
+
+    lock = tmp_path / "x.lock"
+    lock.write_text("1")  # fresh: someone else just took the lock
+    _break_stale_lock(lock)
+    assert lock.exists()
+    lock.unlink()
+    _break_stale_lock(lock)  # missing lock: no error
+
+
+def test_break_stale_lock_removes_stale_lock(tmp_path):
+    import time
+
+    from run_workspace import _break_stale_lock
+
+    lock = tmp_path / "x.lock"
+    lock.write_text("1")
+    old = time.time() - 3600
+    os.utime(lock, (old, old))
+    _break_stale_lock(lock)
+    assert not lock.exists()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_replace_retries_on_windows_permission_error(tmp_path, monkeypatch):
+    import run_workspace
+
+    real = os.replace
+    calls = {"n": 0}
+
+    def flaky(a, b):
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise PermissionError("in use")
+        return real(a, b)
+
+    monkeypatch.setattr(run_workspace.os, "replace", flaky)
+    src, dst = tmp_path / "a", tmp_path / "b"
+    src.write_text("x")
+    monkeypatch.setattr(run_workspace.os, "name", "nt")
+    run_workspace._replace_with_retry(src, dst)
+    monkeypatch.undo()
+    assert dst.read_text() == "x" and calls["n"] == 3

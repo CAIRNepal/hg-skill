@@ -44,6 +44,32 @@ STAGE_NAMES = {
 }
 
 
+def _current_umask() -> int:
+    if os.name == "nt":
+        return 0
+    mask = os.umask(0)
+    os.umask(mask)
+    return mask
+
+
+_UMASK = _current_umask()  # read once at import: os.umask() is process-wide and not thread-safe
+
+
+def _replace_with_retry(src: Union[str, Path], dst: Union[str, Path]) -> None:
+    """os.replace, retrying briefly on Windows PermissionError (a reader holds the target open)."""
+    deadline = time.monotonic() + 2.0
+    delay = 0.005
+    while True:
+        try:
+            os.replace(src, dst)
+            return
+        except PermissionError:
+            if os.name != "nt" or time.monotonic() > deadline:
+                raise
+            time.sleep(delay)
+            delay = min(delay * 2, 0.1)
+
+
 def atomic_write(
     path: Union[str, Path],
     writer: Callable[[Any], None],
@@ -66,7 +92,14 @@ def atomic_write(
             writer(f)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp_name, target)
+        if os.name != "nt":
+            # mkstemp creates 0600; keep the target's mode, else the umask-derived default.
+            try:
+                mode = target.stat().st_mode & 0o7777
+            except OSError:
+                mode = 0o666 & ~_UMASK
+            os.chmod(tmp_name, mode)
+        _replace_with_retry(tmp_name, target)
     except BaseException:
         try:
             os.unlink(tmp_name)
@@ -165,6 +198,31 @@ _thread_lock = threading.RLock()
 _held = threading.local()
 
 
+def _break_stale_lock(path: Path) -> None:
+    """Break a stale lock without letting two waiters both win.
+
+    The lock is renamed (atomic) to a name unique to this caller; only one waiter's rename can
+    succeed. Ownership is then re-checked: if what we moved is actually fresh (another waiter
+    already broke the stale lock and took a new one), it is put back with an atomic link.
+    """
+    grabbed = path.with_name(f"{path.name}.stale.{os.getpid()}.{threading.get_ident()}.{time.time_ns()}")
+    try:
+        os.rename(path, grabbed)
+    except OSError:
+        return  # someone else broke or released it first
+    try:
+        if time.time() - grabbed.stat().st_mtime <= _LOCK_STALE_SECONDS:
+            try:
+                os.link(grabbed, path)  # fails if a new lock already exists; then it is theirs
+            except OSError:
+                pass
+    finally:
+        try:
+            os.unlink(grabbed)
+        except OSError:
+            pass
+
+
 @contextmanager
 def file_lock(lock_path: Union[str, Path]) -> Iterator[None]:
     """Cross-process, reentrant lock using exclusive creation of `lock_path`.
@@ -197,7 +255,7 @@ def file_lock(lock_path: Union[str, Path]) -> Iterator[None]:
             except FileExistsError:
                 try:
                     if time.time() - path.stat().st_mtime > _LOCK_STALE_SECONDS:
-                        os.unlink(path)
+                        _break_stale_lock(path)
                         continue
                 except OSError:
                     continue
