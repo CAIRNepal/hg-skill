@@ -161,7 +161,8 @@ def generate(schema_path, overrides_path=None, fmt="native"):
         "name": "heritagegraph",
         "generated_from": {
             "schema_version": sv.schema.version,
-            "sha256": hashlib.sha256(Path(schema_path).read_bytes()).hexdigest(),
+            # Normalise line endings so the hash matches on LF and CRLF checkouts.
+            "sha256": hashlib.sha256(Path(schema_path).read_bytes().replace(b"\r\n", b"\n")).hexdigest(),
         },
         "prefixes": prefixes,
         "container": {"collections": collections},

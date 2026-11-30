@@ -11,6 +11,8 @@ Usage: validate_extraction.py extracted.json [--schema PATH]
 Exit code 0 = valid, 1 = errors found.
 """
 import argparse
+from contextlib import nullcontext
+from types import SimpleNamespace
 import json
 import sys
 from pathlib import Path
@@ -147,44 +149,45 @@ def main():
         print(f"Error: Target file not found: {target_file}", file=sys.stderr)
         return 1
 
-    if ws:
-        ws.record_stage_start(1, "extract", {"validator": "validate_extraction.py", "file": str(target_file)})
+    stage_cm = (
+        ws.stage(1, "extract", {"validator": "validate_extraction.py", "file": str(target_file)},
+                 inputs=[ws.artifact_path(0)] if ws.artifact_path(0).exists() else [])
+        if ws else nullcontext(SimpleNamespace(metrics={}, outputs=[], status="success", error=None))
+    )
+    with stage_cm as st:
+        data = json.load(open(target_file, encoding="utf-8"))
+        schema = json.load(open(args.schema, encoding="utf-8"))
 
-    data = json.load(open(target_file, encoding="utf-8"))
-    schema = json.load(open(args.schema, encoding="utf-8"))
+        validator = Draft202012Validator(schema)
+        schema_errors = [
+            f"{'/'.join(map(str, e.absolute_path)) or '<root>'}: {e.message}"
+            for e in sorted(validator.iter_errors(data), key=lambda e: list(e.absolute_path))
+        ]
 
-    validator = Draft202012Validator(schema)
-    schema_errors = [
-        f"{'/'.join(map(str, e.absolute_path)) or '<root>'}: {e.message}"
-        for e in sorted(validator.iter_errors(data), key=lambda e: list(e.absolute_path))
-    ]
+        collections = get_schema_collections(schema)
+        sem_errors = semantic_errors(data, collections)
+        all_errors = schema_errors + sem_errors
 
-    collections = get_schema_collections(schema)
-    sem_errors = semantic_errors(data, collections)
-    all_errors = schema_errors + sem_errors
+        if all_errors:
+            st.status = "failed"
+            st.error = f"{len(all_errors)} validation errors"
+            st.metrics.update({"error_count": len(all_errors)})
+        else:
+            entity_count = sum(1 for _ in extract_entities(data, collections))
+            col_counts = {
+                col: len(data.get(col, []))
+                for col in collections
+                if isinstance(data.get(col), list) and len(data.get(col)) > 0
+            }
+            st.metrics.update({"total_entities": entity_count, "collections": col_counts})
+            st.outputs.append(target_file)
 
     if all_errors:
-        if ws:
-            ws.record_stage_finish(
-                1, "extract", status="failed", error=f"{len(all_errors)} validation errors",
-                metrics={"error_count": len(all_errors)}
-            )
         print(f"INVALID: {len(all_errors)} problem(s)")
         for e in all_errors:
             print(f"  - {e}")
         return 1
 
-    entity_count = sum(1 for _ in extract_entities(data, collections))
-    col_counts = {
-        col: len(data.get(col, []))
-        for col in collections
-        if isinstance(data.get(col), list) and len(data.get(col)) > 0
-    }
-    if ws:
-        ws.record_stage_finish(
-            1, "extract", status="success",
-            metrics={"total_entities": entity_count, "collections": col_counts}
-        )
     print(f"OK: {entity_count} entity/record(s) valid")
     return 0
 

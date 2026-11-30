@@ -98,6 +98,16 @@ def cmd_bundle(args: argparse.Namespace) -> int:
 
 
 def cmd_run(args: argparse.Namespace) -> int:
+    from hg.doctor import check_repo_layout
+
+    layout_err = check_repo_layout()
+    if layout_err:
+        print(layout_err, file=sys.stderr)
+        return 1
+    if args.mirror and not Path(args.mirror).is_file():
+        print(f"Mirror snapshot not found or not a file: {args.mirror}", file=sys.stderr)
+        return 1
+
     pipeline_script = SKILLS_DIR / "00_heritage-to-rdf" / "scripts" / "run_pipeline.py"
     if str(pipeline_script.parent) not in sys.path:
         sys.path.insert(0, str(pipeline_script.parent))
@@ -106,46 +116,36 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     # Resolve mirror snapshot if not explicitly provided
     mirror_path = args.mirror
+    mirror_verification = "unverified"
     if not mirror_path:
-        # Check default cache for latest snapshot
-        cache_dir = Path(args.cache_dir) if args.cache_dir else Path.home() / ".cache" / "heritagegraph"
-        if not cache_dir.exists():
-            cache_dir = Path(".cache/heritagegraph")
-        snap_dir = cache_dir / "snapshots"
-        if snap_dir.exists():
-            snaps = sorted(list(snap_dir.glob("*.nt")) + list(snap_dir.glob("*.ttl")), reverse=True)
-            if snaps:
-                mirror_path = str(snaps[0])
+        from hg.cache import resolve_mirror_snapshot
 
-    rc = run_pipeline(
+        try:
+            mirror_path = str(resolve_mirror_snapshot(args.cache_dir))
+            mirror_verification = "verified"
+        except FileNotFoundError:
+            mirror_path = None  # no synced snapshot: diff gate is skipped
+        except ValueError as exc:  # includes ChecksumMismatchError
+            print(f"Mirror snapshot verification failed: {exc}", file=sys.stderr)
+            return 1
+
+    rc, run_path = run_pipeline(
         input_path=args.input,
         run_dir=args.run_dir,
         ontology=args.ontology,
         base_uri=args.base,
         shapes=args.shapes,
         interactive=args.interactive,
+        force=args.force,
     )
     if rc != 0:
         return rc
 
-    # Determine run workspace directory
-    run_path = None
-    if args.run_dir:
-        run_path = Path(args.run_dir)
-    elif args.input:
-        p = Path(args.input)
-        run_path = p if p.is_dir() else None
-
-    if not run_path:
-        # Find latest run in runs/
-        runs_root = REPO_ROOT / "runs"
-        if runs_root.exists():
-            all_runs = sorted([d for d in runs_root.iterdir() if d.is_dir()], key=lambda d: d.stat().st_mtime, reverse=True)
-            if all_runs:
-                run_path = all_runs[0]
-
     # Run Stage 5 (diff) if mirror is available
-    if run_path and mirror_path:
+    if mirror_path:
+        from run_workspace import RunWorkspace
+
+        RunWorkspace(run_path).record_mirror(mirror_path, mirror_verification)
         diff_script = SKILLS_DIR / "05_heritage-diff" / "scripts" / "diff_graph.py"
         if str(diff_script.parent) not in sys.path:
             sys.path.insert(0, str(diff_script.parent))
@@ -159,16 +159,15 @@ def cmd_run(args: argparse.Namespace) -> int:
             print("Stage 05 Diff Gate failed: duplicate entities detected.", file=sys.stderr)
             return diff_rc
 
-    # Run Stage 6 (bundle) if run_path exists
-    if run_path:
-        bundle_script = SKILLS_DIR / "06_heritage-contribute" / "scripts" / "package_bundle.py"
-        if str(bundle_script.parent) not in sys.path:
-            sys.path.insert(0, str(bundle_script.parent))
-        from package_bundle import main as bundle_main
+    # Run Stage 6 (bundle) on the same run directory
+    bundle_script = SKILLS_DIR / "06_heritage-contribute" / "scripts" / "package_bundle.py"
+    if str(bundle_script.parent) not in sys.path:
+        sys.path.insert(0, str(bundle_script.parent))
+    from package_bundle import main as bundle_main
 
-        bundle_rc = bundle_main([str(run_path)])
-        if bundle_rc != 0:
-            return bundle_rc
+    bundle_rc = bundle_main([str(run_path)])
+    if bundle_rc != 0:
+        return bundle_rc
 
     return 0
 
@@ -182,7 +181,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # hg sync
     p_sync = subparsers.add_parser("sync", help="Synchronize ontology assets and KG snapshot from S3")
-    p_sync.add_argument("--cache-dir", default=None, help="Cache directory (default: ~/.cache/heritagegraph)")
+    p_sync.add_argument("--cache-dir", default=None, help="Cache directory (default: $HG_CACHE_DIR or ~/.cache/heritagegraph)")
     p_sync.add_argument("--offline", action="store_true", help="Use local cache without querying remote S3")
     p_sync.add_argument("--ontology-only", action="store_true", help="Sync only ontology schemas and shapes")
     p_sync.add_argument("--snapshots-only", action="store_true", help="Sync only latest knowledge graph snapshot")
@@ -205,6 +204,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--base", default="https://cair-nepal.org/heritagegraph/", help="Base URI for local minting")
     p_run.add_argument("--shapes", default=None, help="Path to SHACL shapes file")
     p_run.add_argument("--interactive", "-i", action="store_true", help="Enable HITL interactive review in Stage 2")
+    p_run.add_argument("--force", action="store_true",
+                       help="Re-initialise an existing run directory, archiving its previous manifest")
     p_run.set_defaults(func=cmd_run)
 
     # hg diff

@@ -3,7 +3,7 @@
 Follows the REA principle: lightweight, non-blocking diagnostic checks
 run on-demand or when something fails. Checks:
   - Python version (>= 3.10)
-  - Core package dependencies (pyoxigraph, rdflib, pyshacl, requests, linkml)
+  - Core package dependencies (pyoxigraph, rdflib, pyshacl, requests, jsonschema, pyyaml, pypdf, openpyxl)
   - Local cache status (ontology artifacts, latest KG snapshot)
   - External network reachability (AWS Open Data S3, Wikidata, Getty, Yale LUX)
 
@@ -17,26 +17,48 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 import urllib.request
 
+from hg.cache import DEFAULT_BUCKET
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def check_repo_layout() -> Optional[str]:
+    """Return an error message if skills/ and schemas/ are not next to the package, else None.
+
+    hg locates its skill scripts, schemas and runs/ relative to the repository, so only an
+    editable install (pip install -e .) from a checkout works.
+    """
+    missing = [d for d in ("skills", "schemas") if not (REPO_ROOT / d).is_dir()]
+    if not missing:
+        return None
+    return (
+        f"Repository layout not found: missing {', '.join(m + '/' for m in missing)} next to the hg "
+        f"package (looked in {REPO_ROOT}). hg supports editable installs only: "
+        "run 'pip install -e .' from a hg-skill checkout."
+    )
+
+
 REQUIRED_PACKAGES = [
     ("pyoxigraph", "pyoxigraph"),
     ("rdflib", "rdflib"),
     ("pyshacl", "pyshacl"),
     ("requests", "requests"),
-    ("linkml", "linkml"),
+    ("jsonschema", "jsonschema"),
+    ("pyyaml", "yaml"),
+    ("pypdf", "pypdf"),
+    ("openpyxl", "openpyxl"),
 ]
 
 OPTIONAL_PACKAGES = [
     ("boto3", "boto3"),
     ("luxy", "luxy"),
-    ("pypdf", "pypdf"),
-    ("openpyxl", "openpyxl"),
 ]
 
 ENDPOINTS = [
     ("Wikidata SPARQL", "https://query.wikidata.org/sparql"),
     ("Getty Vocabularies", "http://vocab.getty.edu/aat/300000000.json"),
     ("Yale LUX API", "https://lux.collections.yale.edu/api/search/concepts"),
-    ("AWS Open Data S3", "https://cair-nepal-heritagegraph.s3.amazonaws.com/"),
+    ("AWS Open Data S3", f"https://{DEFAULT_BUCKET}.s3.amazonaws.com/"),
 ]
 
 
@@ -64,10 +86,9 @@ def check_packages(packages: List[Tuple[str, str]]) -> List[Dict[str, Any]]:
 
 def check_cache(cache_dir: Optional[Path] = None) -> Dict[str, Any]:
     """Check status of local HeritageGraph cache."""
-    if cache_dir is None:
-        cache_dir = Path.home() / ".cache" / "heritagegraph"
-        if not cache_dir.exists():
-            cache_dir = Path(".cache/heritagegraph")
+    from hg.cache import resolve_cache_dir
+
+    cache_dir = resolve_cache_dir(cache_dir)
 
     exists = cache_dir.exists()
     ontology_present = False
@@ -121,6 +142,12 @@ def run_doctor(
     if not py_ok:
         report["healthy"] = False
         report["errors"].append(py_msg)
+
+    layout_err = check_repo_layout()
+    report["repo_layout"] = {"ok": layout_err is None, "message": layout_err}
+    if layout_err:
+        report["healthy"] = False
+        report["errors"].append(layout_err)
 
     # 2. Required Packages
     req_pkgs = check_packages(REQUIRED_PACKAGES)

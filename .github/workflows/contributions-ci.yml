@@ -13,8 +13,12 @@ on:
 
 jobs:
   validate-contributions:
-    name: Run Quality Gates & Golden Tests
-    runs-on: ubuntu-latest
+    name: Quality Gates & Golden Tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
 
     steps:
       - name: Check out repository
@@ -26,15 +30,19 @@ jobs:
           python-version: "3.11"
           cache: "pip"
 
-      - name: Install dependencies
+      - name: Install package
         run: |
           python -m pip install --upgrade pip
-          pip install pyoxigraph rdflib pyshacl requests linkml pytest
+          pip install -e ".[dev]"
 
       - name: Run Environment Diagnostics (hg doctor)
         run: |
-          python -m hg.cli doctor --no-network
+          hg doctor --no-network
+
+      - name: Check mapping drift
+        run: |
+          python skills/03_heritage-rdf-mapper/scripts/generate_mapping.py --check
 
       - name: Execute Full Test Suite
         run: |
-          pytest tests/ -v --durations=10
+          python -m pytest tests/ -v --durations=10

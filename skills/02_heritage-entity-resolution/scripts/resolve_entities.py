@@ -7,6 +7,8 @@ human curation via --interactive, and writes 02_resolved.json into the active Ru
 Aligned with ADR-0003 and ADR-0004.
 """
 import argparse
+from contextlib import nullcontext
+from types import SimpleNamespace
 import csv
 import json
 import re
@@ -25,10 +27,8 @@ for d in (COMMON_DIR, SCRIPTS_DIR, SRC_DIR):
     if str(d) not in sys.path:
         sys.path.insert(0, str(d))
 
-try:
-    from run_workspace import RunWorkspace
-except ImportError:
-    RunWorkspace = None
+# run_workspace lives in skills/common, which is put on sys.path above; it is required.
+from run_workspace import RunWorkspace, atomic_write_json
 
 try:
     from hg.mirror import OxigraphMirror, load_mirror
@@ -559,59 +559,59 @@ def main(argv: Optional[List[str]] = None):
         }
         if args.mirror:
             stage_meta["mirror"] = str(args.mirror)
-        ws.record_stage_start(2, "resolve", stage_meta)
 
-    with open(extracted_path, "r", encoding="utf-8") as f:
-        data = json.load(f)
+    stage_cm = ws.stage(2, "resolve", stage_meta, inputs=[extracted_path]) if ws else nullcontext(SimpleNamespace(metrics={}, outputs=[], status="success", error=None))
+    with stage_cm as st:
+        with open(extracted_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
 
-    result = resolve_container_entities(
-        data,
-        gazetteers_dir=gazetteers_dir,
-        base_uri=args.base,
-        query_network=not args.no_network,
-        mirror=mirror,
-    )
-    resolved_data = result["data"]
-    counts = result["counts"]
-    review_queue = result["review_queue"]
-
-    curator_decisions = 0
-    if args.interactive and review_queue:
-        review_result = interactive_review_session(
-            review_queue=review_queue,
-            resolved_data=resolved_data,
-            curated_csv_path=curated_csv_path,
+        result = resolve_container_entities(
+            data,
+            gazetteers_dir=gazetteers_dir,
+            base_uri=args.base,
+            query_network=not args.no_network,
+            mirror=mirror,
         )
-        resolved_data = review_result["data"]
-        curator_decisions = review_result["curator_decisions"]
-        resolved_ids = review_result.get("resolved_ids", set())
-        review_queue = [q for q in review_queue if q.get("id") not in resolved_ids]
+        resolved_data = result["data"]
+        counts = result["counts"]
+        review_queue = result["review_queue"]
 
-    # Save 02_resolved.json
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(out_path, "w", encoding="utf-8") as f:
-        json.dump(resolved_data, f, indent=2, ensure_ascii=False)
+        curator_decisions = 0
+        if args.interactive and review_queue:
+            review_result = interactive_review_session(
+                review_queue=review_queue,
+                resolved_data=resolved_data,
+                curated_csv_path=curated_csv_path,
+            )
+            resolved_data = review_result["data"]
+            curator_decisions = review_result["curator_decisions"]
+            resolved_ids = review_result.get("resolved_ids", set())
+            review_queue = [q for q in review_queue if q.get("id") not in resolved_ids]
 
-    # Save 02_review_queue.json if review queue path is known; remove stale file if queue is empty
-    if review_queue_path:
-        if review_queue:
-            with open(review_queue_path, "w", encoding="utf-8") as f:
-                json.dump(review_queue, f, indent=2, ensure_ascii=False)
-        elif review_queue_path.exists():
-            try:
-                review_queue_path.unlink()
-            except OSError:
-                pass
+        # Save 02_resolved.json
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write_json(out_path, resolved_data)
 
-    metrics = {
-        **counts,
-        "needs_human_review": len(review_queue) > 0,
-        "review_queue_count": len(review_queue),
-        "curator_decisions": curator_decisions,
-    }
+        # Save 02_review_queue.json if review queue path is known; remove stale file if queue is empty
+        if review_queue_path:
+            if review_queue:
+                atomic_write_json(review_queue_path, review_queue)
+            elif review_queue_path.exists():
+                try:
+                    review_queue_path.unlink()
+                except OSError:
+                    pass
 
-    if ws:
-        ws.record_stage_finish(2, "resolve", status="success", metrics=metrics)
+        metrics = {
+            **counts,
+            "needs_human_review": len(review_queue) > 0,
+            "review_queue_count": len(review_queue),
+            "curator_decisions": curator_decisions,
+        }
+
+        st.metrics.update(metrics)
+        if out_path:
+            st.outputs.append(out_path)
 
     print(f"Resolved entities: {counts['linked']} linked, {counts['local']} local, {counts['ambiguous']} ambiguous.")
     if len(review_queue) > 0:
