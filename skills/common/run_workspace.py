@@ -275,6 +275,37 @@ class RunWorkspace:
             shown = str(p)
         return {"path": shown, "sha256": compute_sha256(p) if p.is_file() else None}
 
+    def last_success_attempt(self, stage_idx: int) -> Optional[Dict[str, Any]]:
+        """Return the most recent successful attempt of a stage, or None."""
+        name, key = self._stage_key(stage_idx, None)
+        stage = self.load_manifest().get("stages", {}).get(key, {})
+        for att in reversed(stage.get("attempts", [])):
+            if att.get("status") == "success":
+                return att
+        return None
+
+    def changed_inputs(self, stage_idx: int) -> Optional[List[str]]:
+        """Compare a stage's last successful attempt's input hashes with the files now on disk.
+
+        Returns the run-relative paths whose current sha256 differs from the recorded one
+        (empty list = up to date), or None if the stage has no successful attempt to compare.
+        """
+        att = self.last_success_attempt(stage_idx)
+        if att is None:
+            return None
+        return [
+            ref["path"] for ref in att.get("inputs", [])
+            if self._file_ref(self.run_dir / ref["path"])["sha256"] != ref.get("sha256")
+        ]
+
+    def recorded_input_sha(self, stage_idx: int, filename: str) -> Optional[str]:
+        """sha256 of `filename` as consumed by the last successful attempt of a stage."""
+        att = self.last_success_attempt(stage_idx)
+        for ref in (att or {}).get("inputs", []):
+            if ref["path"] == filename:
+                return ref.get("sha256")
+        return None
+
     def record_stage_start(
         self,
         stage_idx: int,

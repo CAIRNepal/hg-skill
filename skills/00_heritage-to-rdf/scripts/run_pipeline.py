@@ -24,7 +24,7 @@ for d in (COMMON_DIR,):
         sys.path.insert(0, str(d))
 
 try:
-    from run_workspace import RunWorkspace
+    from run_workspace import RunWorkspace, compute_sha256
 except ImportError:
     RunWorkspace = None
 
@@ -44,6 +44,23 @@ def run_subcommand(cmd, ws=None):
         # A stage that died without recording its outcome must not stay in_progress.
         ws.close_open_stages(f"stage process exited with code {rc}")
     return rc
+
+
+def stale_extraction(ws) -> Optional[str]:
+    """Return the changed upstream file name if 01 is stale relative to it, else None.
+
+    01 is stale when its last validated attempt recorded a different hash for an upstream
+    input (e.g. 00_preprocessed.json) and 01 itself has not been re-authored since.
+    """
+    att = ws.last_success_attempt(1)
+    changed = ws.changed_inputs(1)
+    if not att or not changed:
+        return None
+    p1 = ws.artifact_path(1)
+    recorded_out = {o["path"]: o.get("sha256") for o in att.get("outputs", [])}
+    if recorded_out.get(p1.name) == compute_sha256(p1):
+        return changed[0]
+    return None
 
 
 def run_pipeline(
@@ -104,6 +121,16 @@ def run_pipeline(
     # Stage 1: Validate extraction if 01_extracted.json exists
     p1 = ws.artifact_path(1)
     if p1.exists():
+        stale = stale_extraction(ws)
+        if stale:
+            print(
+                f"Stale artifact: {p1.name} was extracted from an earlier {stale}, which has since changed. "
+                f"Stage 1 is LLM-authored and cannot be regenerated here; re-author {p1.name} "
+                f"with the heritage-extract skill, then rerun.",
+                file=sys.stderr,
+            )
+            ws.finalize(status="failed", summary={"failed_stage": "stage_01_extract"})
+            return 1, ws.run_dir
         rc = run_subcommand([
             sys.executable, extract_dir / "scripts" / "validate_extraction.py",
             "--run-dir", str(ws.run_dir)
@@ -114,7 +141,7 @@ def run_pipeline(
 
     # Stage 2: Entity resolution if 01_extracted.json exists and (02_resolved.json missing or interactive review requested)
     p2 = ws.artifact_path(2)
-    if p1.exists() and (not p2.exists() or interactive):
+    if p1.exists() and (not p2.exists() or interactive or ws.changed_inputs(2) != []):
         resolve_cmd = [
             sys.executable, resolve_dir / "scripts" / "resolve_entities.py",
             "--run-dir", str(ws.run_dir), "--base", base_uri
