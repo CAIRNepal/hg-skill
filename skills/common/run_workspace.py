@@ -11,10 +11,11 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Callable, Dict, List, Optional, Union
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_RUNS_DIR = REPO_ROOT / "runs"
@@ -34,6 +35,57 @@ STAGE_NAMES = {
     3: "map",
     4: "validate",
 }
+
+
+def atomic_write(
+    path: Union[str, Path],
+    writer: Callable[[Any], None],
+    binary: bool = False,
+) -> None:
+    """Atomically write `path` by calling `writer(fileobj)`.
+
+    Writes to a uniquely named temp file beside the target, flushes and fsyncs it, then
+    os.replace()s it over the target. If `writer` raises, the previous target is untouched
+    and the temp file is removed.
+    """
+    target = Path(path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(
+        dir=str(target.parent), prefix=f".{target.name}.", suffix=f".{os.getpid()}.tmp"
+    )
+    try:
+        os.close(fd)
+        with open(tmp_name, "wb" if binary else "w", **({} if binary else {"encoding": "utf-8", "newline": ""})) as f:
+            writer(f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_name, target)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+
+
+def atomic_write_text(path: Union[str, Path], text: str) -> None:
+    """Atomically write UTF-8 text."""
+    atomic_write(path, lambda f: f.write(text))
+
+
+def atomic_write_bytes(path: Union[str, Path], data: bytes) -> None:
+    """Atomically write bytes."""
+    atomic_write(path, lambda f: f.write(data), binary=True)
+
+
+def atomic_write_json(path: Union[str, Path], obj: Any, indent: Optional[int] = 2) -> None:
+    """Atomically write JSON, streaming through json.dump."""
+    atomic_write(path, lambda f: json.dump(obj, f, indent=indent, ensure_ascii=False))
+
+
+def atomic_copy(src: Union[str, Path], dst: Union[str, Path]) -> None:
+    """Atomically copy src to dst."""
+    atomic_write_bytes(dst, Path(src).read_bytes())
 
 
 def compute_sha256(file_path: Union[str, Path]) -> str:
@@ -185,10 +237,7 @@ class RunWorkspace:
     def save_manifest(self, data: Dict[str, Any]) -> None:
         """Atomically persist manifest.json."""
         data["updated_at"] = datetime.now(timezone.utc).isoformat()
-        tmp_path = self.manifest_path.with_suffix(".tmp")
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2, ensure_ascii=False)
-        tmp_path.replace(self.manifest_path)
+        atomic_write_json(self.manifest_path, data)
 
     def artifact_path(self, stage_idx: int) -> Path:
         """Return the canonical file path for a stage artifact."""

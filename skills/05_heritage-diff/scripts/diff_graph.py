@@ -33,6 +33,7 @@ try:
     from run_workspace import RunWorkspace
 except ImportError:
     RunWorkspace = None
+from run_workspace import atomic_write_json
 
 try:
     from hg.mirror import OxigraphMirror, load_mirror
@@ -239,8 +240,7 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     # Write report
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(out_path, "w", encoding="utf-8") as f:
-        json.dump(report, f, indent=2, ensure_ascii=False)
+    atomic_write_json(out_path, report)
 
     counts = report["counts"]
     print(

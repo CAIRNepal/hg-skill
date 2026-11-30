@@ -40,6 +40,7 @@ try:
     from run_workspace import RunWorkspace
 except ImportError:
     RunWorkspace = None
+from run_workspace import atomic_write, atomic_write_text, atomic_write_json, atomic_copy
 
 HG_NS = Namespace("https://cair-nepal.org/heritagegraph/")
 HG_GRAPH_NS = Namespace("https://cair-nepal.org/heritagegraph/graph/")
@@ -127,10 +128,10 @@ def package_bundle(
         named_graph = ds.graph(URIRef(named_graph_uri))
         for triple in g:
             named_graph.add(triple)
-        ds.serialize(destination=str(nq_path), format="nquads")
+        atomic_write(nq_path, lambda f: ds.serialize(destination=f, format="nquads"), binary=True)
         checksums["contribution-graph.nq"] = _sha256_file(nq_path)
     else:
-        nq_path.write_text("", encoding="utf-8")
+        atomic_write_text(nq_path, "")
 
     # 2. Build PROV-O activity and serialize in graph TTL
     prov_path = bundle_dir / "provenance.ttl"
@@ -139,21 +140,21 @@ def package_bundle(
         named_graph_uri=named_graph_uri,
         source_path=source_path,
     )
-    prov_g.serialize(destination=str(prov_path), format="turtle")
+    atomic_write(prov_path, lambda f: prov_g.serialize(destination=f, format="turtle"), binary=True)
     checksums["provenance.ttl"] = _sha256_file(prov_path)
 
     # 3. Copy or build manifest (run manifest or empty stub)
     manifest_src = run_dir / "manifest.json"
     manifest_dest = bundle_dir / "manifest.json"
     if manifest_src.exists():
-        shutil.copy2(manifest_src, manifest_dest)
+        atomic_copy(manifest_src, manifest_dest)
     else:
         stub = {
             "run_id": run_id,
             "named_graph": named_graph_uri,
             "source_path": source_path,
         }
-        manifest_dest.write_text(json.dumps(stub, indent=2), encoding="utf-8")
+        atomic_write_json(manifest_dest, stub)
     checksums["manifest.json"] = _sha256_file(manifest_dest)
 
     # 4. Evidence spans (from extracted.json or empty)
@@ -177,9 +178,9 @@ def package_bundle(
                         "collection": col_name,
                         "evidence_span": span,
                     })
-        evidence_path.write_text(json.dumps(spans, indent=2, ensure_ascii=False), encoding="utf-8")
+        atomic_write_json(evidence_path, spans)
     else:
-        evidence_path.write_text("[]", encoding="utf-8")
+        atomic_write_text(evidence_path, "[]")
     checksums["evidence.json"] = _sha256_file(evidence_path)
 
     # 5. Rights & sensitivity metadata (from extracted.json or empty)
@@ -213,23 +214,23 @@ def package_bundle(
             "restricted_distribution": manifest_data.get("restricted_distribution", False),
             "entities": rights_records,
         }
-        rights_path.write_text(json.dumps(rights_meta, indent=2, ensure_ascii=False), encoding="utf-8")
+        atomic_write_json(rights_path, rights_meta)
     else:
-        rights_path.write_text(json.dumps({"named_graph": named_graph_uri, "entities": []}, indent=2), encoding="utf-8")
+        atomic_write_json(rights_path, {"named_graph": named_graph_uri, "entities": []})
     checksums["rights.json"] = _sha256_file(rights_path)
 
     # 6. Copy Stage 05 diff report if it exists
     diff_src = run_dir / "05_diff_report.json"
     if diff_src.exists():
         diff_dest = bundle_dir / "diff_report.json"
-        shutil.copy2(diff_src, diff_dest)
+        atomic_copy(diff_src, diff_dest)
         checksums["diff_report.json"] = _sha256_file(diff_dest)
 
     # 7. SHACL report
     shacl_src = run_dir / "04_shacl_report.json"
     if shacl_src.exists():
         shacl_dest = bundle_dir / "shacl_report.json"
-        shutil.copy2(shacl_src, shacl_dest)
+        atomic_copy(shacl_src, shacl_dest)
         checksums["shacl_report.json"] = _sha256_file(shacl_dest)
 
     # 8. Write bundle.json
@@ -242,7 +243,7 @@ def package_bundle(
         "checksums": checksums,
     }
     bundle_json_path = bundle_dir / "bundle.json"
-    bundle_json_path.write_text(json.dumps(bundle_meta, indent=2, ensure_ascii=False), encoding="utf-8")
+    atomic_write_json(bundle_json_path, bundle_meta)
 
     return bundle_meta
 
