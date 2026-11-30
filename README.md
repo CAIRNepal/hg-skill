@@ -35,7 +35,7 @@ Install the contributor skill into your AI coding agent with the [skills CLI](ht
 npx skills add CAIRNepal/hg-skill
 ```
 
-This installs one skill, [`heritagegraph-contribute`](skills/heritagegraph-contribute/SKILL.md). The pipeline stage skills are internal and are not listed. On first use the skill runs its [bootstrap script](skills/heritagegraph-contribute/scripts/bootstrap.py), which clones this repository to `~/.heritagegraph/hg-skill` at the version in the skill's `VERSION` file and runs `pip install -e .`, so `hg` and the stage scripts are available. Re-running it reuses the clone.
+This installs one skill, [`heritagegraph-contribute`](skills/heritagegraph-contribute/SKILL.md). The pipeline stage skills are internal and are not listed. On first use the skill runs its [bootstrap script](skills/heritagegraph-contribute/scripts/bootstrap.py), which clones this repository to `~/.heritagegraph/hg-skill` at the version in the skill's `VERSION` file and runs `pip install -e .` into a virtual environment beside it (`~/.heritagegraph/hg-skill-venv`), so `hg` and the stage scripts are available. Re-running it reuses the clone.
 
 **Prerequisites:** Node.js 22.20 or later (for `npx`), git, and Python 3.10+ with pip.
 
