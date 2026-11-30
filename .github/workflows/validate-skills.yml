@@ -39,11 +39,13 @@ jobs:
       - name: Lint SKILL.md frontmatter
         run: python scripts/lint_skills.py
 
+      # The skills CLI is pinned: assert_listed_skills.py scrapes its box-drawing output, whose
+      # format can change between releases. Bump the version here deliberately (and re-run).
       - name: Skills CLI lists exactly the contributor skill
         shell: bash
         run: |
           set -o pipefail
-          npx --yes skills add . --list | tee skills-list.txt
+          npx --yes skills@1.9.1 add . --list | tee skills-list.txt
           python scripts/assert_listed_skills.py heritagegraph-contribute < skills-list.txt
 
       - name: Bootstrap from this checkout, then hg doctor
