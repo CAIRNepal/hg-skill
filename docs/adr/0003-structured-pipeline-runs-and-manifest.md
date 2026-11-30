@@ -23,6 +23,8 @@ This caused:
    - `02_resolved.json`: Reconciled entities with external (Getty/Wikidata) or locally minted URIs.
    - `03_graph.ttl`: Triplified CIDOC-CRM / PROV-O RDF Turtle graph.
    - `04_shacl_report.json`: SHACL validation results and constraint violation details.
+   - `05_diff_report.json`: Stage 5 diff and deduplication report against the local KG mirror.
+   - `06_contribution_bundle/`: Stage 6 contribution bundle directory (named-graph N-Quads, provenance, checksums).
 
 3. **Provenance Manifest (`manifest.json`)**:
    - Each run directory contains a `manifest.json` tracking:
