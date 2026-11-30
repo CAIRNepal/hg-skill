@@ -54,7 +54,8 @@ def atomic_write(
         dir=str(target.parent), prefix=f".{target.name}.", suffix=f".{os.getpid()}.tmp"
     )
     try:
-        with os.fdopen(fd, "wb" if binary else "w", **({} if binary else {"encoding": "utf-8", "newline": ""})) as f:
+        os.close(fd)
+        with open(tmp_name, "wb" if binary else "w", **({} if binary else {"encoding": "utf-8", "newline": ""})) as f:
             writer(f)
             f.flush()
             os.fsync(f.fileno())
