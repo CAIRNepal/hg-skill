@@ -5,6 +5,7 @@ Standardizes run directory lifecycle, stage-prefixed artifacts, and manifest.jso
 provenance tracking across skills 00_heritage-to-rdf through 04_heritage-shacl-validate.
 Aligned with ADR-0003 and GLOSSARY.md.
 """
+import functools
 import hashlib
 import json
 import os
@@ -12,6 +13,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from contextlib import contextmanager
 from datetime import datetime, timezone
@@ -140,16 +142,77 @@ def resolve_run_dir(
 
     src_name = Path(source_path).name if source_path else "batch"
     run_id = generate_run_id(src_name)
-    target = base / run_id
 
-    # If run_id already exists, append incremental suffix
-    counter = 1
-    while target.exists() and any(target.iterdir()):
-        target = base / f"{run_id}_{counter:02d}"
-        counter += 1
+    # Exclusive creation: mkdir fails if another run already claimed the name, so concurrent
+    # callers can never share a directory. Append an incremental suffix until one wins.
+    counter = 0
+    while True:
+        target = base / (run_id if counter == 0 else f"{run_id}_{counter:02d}")
+        try:
+            target.mkdir()
+            return target
+        except FileExistsError:
+            counter += 1
 
-    target.mkdir(parents=True, exist_ok=True)
-    return target
+
+class RunExistsError(FileExistsError):
+    """Raised when initialising a run directory that already holds a manifest."""
+
+
+_LOCK_STALE_SECONDS = 60.0
+_LOCK_TIMEOUT_SECONDS = 30.0
+_thread_lock = threading.RLock()
+_held = threading.local()
+
+
+@contextmanager
+def file_lock(lock_path: Union[str, Path]) -> Iterator[None]:
+    """Cross-process, reentrant lock using exclusive creation of `lock_path`.
+
+    A lock file older than _LOCK_STALE_SECONDS is assumed to belong to a dead process and is
+    broken. Reentrant within a thread so nested manifest read-modify-write calls compose.
+    """
+    path = Path(lock_path)
+    held = getattr(_held, "paths", None)
+    if held is None:
+        held = _held.paths = {}
+    key = str(path)
+    if held.get(key, 0):
+        held[key] += 1
+        try:
+            yield
+        finally:
+            held[key] -= 1
+        return
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with _thread_lock:
+        deadline = time.monotonic() + _LOCK_TIMEOUT_SECONDS
+        while True:
+            try:
+                fd = os.open(str(path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                os.write(fd, str(os.getpid()).encode())
+                os.close(fd)
+                break
+            except FileExistsError:
+                try:
+                    if time.time() - path.stat().st_mtime > _LOCK_STALE_SECONDS:
+                        os.unlink(path)
+                        continue
+                except OSError:
+                    continue
+                if time.monotonic() > deadline:
+                    raise TimeoutError(f"Timed out waiting for lock: {path}")
+                time.sleep(0.01)
+        held[key] = 1
+        try:
+            yield
+        finally:
+            held[key] = 0
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
 
 
 def get_git_commit() -> Optional[str]:
@@ -168,6 +231,15 @@ def get_git_commit() -> Optional[str]:
     except Exception:
         pass
     return None
+
+
+def _serialized(method):
+    """Run a manifest read-modify-write method under the run's manifest lock."""
+    @functools.wraps(method)
+    def wrapper(self, *args, **kwargs):
+        with self._lock():
+            return method(self, *args, **kwargs)
+    return wrapper
 
 
 class StageHandle:
@@ -195,10 +267,45 @@ class RunWorkspace:
         run_dir: Optional[Union[str, Path]] = None,
         base_dir: Optional[Union[str, Path]] = None,
         schema_version: str = "1.0.1",
+        force: bool = False,
     ) -> "RunWorkspace":
-        """Initialize a new RunWorkspace with a fresh manifest.json."""
+        """Initialize a new RunWorkspace with a fresh manifest.json.
+
+        Raises RunExistsError if the directory already has a manifest, unless ``force`` is
+        True, in which case the previous manifest is moved to ``archive/`` first.
+        """
         resolved = resolve_run_dir(source_path, run_dir=run_dir, base_dir=base_dir)
         ws = cls(resolved)
+        with ws._lock():
+            if ws.manifest_path.exists():
+                if not force:
+                    raise RunExistsError(
+                        f"Run directory {resolved} already has a manifest.json; "
+                        "pass --force to archive it and start over."
+                    )
+                ws._archive_manifest()
+            ws._write_initial_manifest(source_path, schema_version)
+        return ws
+
+    def _lock(self):
+        return file_lock(self.run_dir / "manifest.json.lock")
+
+    def _archive_manifest(self) -> Path:
+        """Move the current manifest.json into archive/manifest.<utc-stamp>.json."""
+        archive = self.run_dir / "archive"
+        archive.mkdir(exist_ok=True)
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        dest = archive / f"manifest.{stamp}.json"
+        n = 1
+        while dest.exists():
+            dest = archive / f"manifest.{stamp}-{n}.json"
+            n += 1
+        os.replace(self.manifest_path, dest)
+        return dest
+
+    def _write_initial_manifest(self, source_path, schema_version: str) -> None:
+        resolved = self.run_dir
+        ws = self
 
         src = Path(source_path).resolve() if source_path else None
         now_iso = datetime.now(timezone.utc).isoformat()
@@ -232,7 +339,6 @@ class RunWorkspace:
             "summary": {},
         }
         ws.save_manifest(manifest)
-        return ws
 
     @classmethod
     def find(cls, run_dir: Union[str, Path]) -> "RunWorkspace":
@@ -249,6 +355,7 @@ class RunWorkspace:
         with open(self.manifest_path, "r", encoding="utf-8") as f:
             return json.load(f)
 
+    @_serialized
     def save_manifest(self, data: Dict[str, Any]) -> None:
         """Atomically persist manifest.json."""
         data["updated_at"] = datetime.now(timezone.utc).isoformat()
@@ -275,6 +382,7 @@ class RunWorkspace:
             shown = str(p)
         return {"path": shown, "sha256": compute_sha256(p) if p.is_file() else None}
 
+    @_serialized
     def record_stage_start(
         self,
         stage_idx: int,
@@ -307,6 +415,7 @@ class RunWorkspace:
         }
         self.save_manifest(m)
 
+    @_serialized
     def record_stage_finish(
         self,
         stage_idx: int,
@@ -413,6 +522,7 @@ class RunWorkspace:
             error=handle.error, outputs=handle.outputs,
         )
 
+    @_serialized
     def close_open_stages(self, error: str) -> None:
         """Mark any stage still in_progress as failed (e.g. its process was killed)."""
         m = self.load_manifest()
@@ -423,6 +533,7 @@ class RunWorkspace:
                 )
                 m = self.load_manifest()
 
+    @_serialized
     def record_evidence_and_rights(
         self,
         items_or_summary: Union[List[Dict[str, Any]], Dict[str, Any]],
@@ -484,6 +595,7 @@ class RunWorkspace:
         self.save_manifest(m)
         return summary_data
 
+    @_serialized
     def finalize(
         self, status: str = "completed", summary: Optional[Dict[str, Any]] = None
     ) -> None:
