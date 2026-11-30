@@ -1,0 +1,56 @@
+name: Validate skills & install
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DISABLE_TELEMETRY: "1"
+
+jobs:
+  validate:
+    name: Lint, skills CLI list, bootstrap (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Lint SKILL.md frontmatter
+        run: python scripts/lint_skills.py
+
+      - name: Skills CLI lists exactly the contributor skill
+        shell: bash
+        run: |
+          set -o pipefail
+          npx --yes skills add . --list | tee skills-list.txt
+          python scripts/assert_listed_skills.py heritagegraph-contribute < skills-list.txt
+
+      - name: Bootstrap from this checkout, then hg doctor
+        shell: bash
+        env:
+          HG_SKILL_REPO: ${{ github.workspace }}
+          HG_SKILL_DIR: ${{ runner.temp }}/hg-skill-clone
+        run: |
+          HG_SKILL_REF="$(git rev-parse HEAD)" python skills/heritagegraph-contribute/scripts/bootstrap.py
+          hg doctor --no-network

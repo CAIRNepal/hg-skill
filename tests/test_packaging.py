@@ -114,3 +114,32 @@ def test_hg_run_rejects_missing_mirror_up_front(tmp_path, capsys):
 def test_version_marker_is_forced_to_lf():
     attrs = (Path(__file__).resolve().parents[1] / ".gitattributes").read_text(encoding="utf-8")
     assert "skills/heritagegraph-contribute/VERSION text eol=lf" in attrs.splitlines()
+
+
+def _workflow(name):
+    import yaml
+
+    path = Path(__file__).resolve().parents[1] / ".github" / "workflows" / name
+    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+    doc["on"] = doc.pop(True, doc.get("on"))  # YAML 1.1 parses a bare `on` as True
+    return doc
+
+
+def test_validation_workflow_covers_both_oses_and_all_three_checks():
+    wf = _workflow("validate-skills.yml")
+    assert {"push", "pull_request"} <= set(wf["on"])
+    job = wf["jobs"]["validate"]
+    assert set(job["strategy"]["matrix"]["os"]) == {"ubuntu-latest", "windows-latest"}
+    text = str(job["steps"])
+    assert "lint_skills.py" in text and "assert_listed_skills.py" in text
+    assert "bootstrap.py" in text and "hg doctor --no-network" in text and "HG_SKILL_REPO" in text
+
+
+def test_release_workflow_checks_marker_and_creates_release():
+    wf = _workflow("release.yml")
+    assert wf["on"]["push"]["tags"] == ["v*"]
+    job = wf["jobs"]["release"]
+    assert job["permissions"] == {"contents": "write"}
+    text = str(job["steps"])
+    assert "heritagegraph-contribute/VERSION" in text
+    assert "gh release create" in text and "--generate-notes" in text

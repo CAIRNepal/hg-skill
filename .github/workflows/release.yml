@@ -1,0 +1,30 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  release:
+    name: GitHub Release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Check out the tagged commit
+        uses: actions/checkout@v4
+
+      - name: Version marker must equal the tag
+        run: |
+          marker="$(tr -d '\r\n' < skills/heritagegraph-contribute/VERSION)"
+          if [ "$marker" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::skills/heritagegraph-contribute/VERSION is '$marker' but the tag is '$GITHUB_REF_NAME'. Use scripts/release.py to cut releases."
+            exit 1
+          fi
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
