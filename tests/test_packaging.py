@@ -143,3 +143,28 @@ def test_release_workflow_checks_marker_and_creates_release():
     text = str(job["steps"])
     assert "heritagegraph-contribute/VERSION" in text
     assert "gh release create" in text and "--generate-notes" in text
+
+
+def _readme_installation():
+    text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    return text, text.split("## Installation")[1].split("\n## ")[0]
+
+
+def test_readme_installation_documents_command_agents_and_pin():
+    _, section = _readme_installation()
+    assert "npx skills add CAIRNepal/hg-skill" in section
+    for agent in ("claude-code", "gemini-cli", "codex"):
+        assert f"-a {agent}" in section
+    assert "CAIRNepal/hg-skill@v" in section
+    for token in ("--global", "--list", "--yes", "--copy", "--skill", "22.20", "DISABLE_TELEMETRY", "DO_NOT_TRACK"):
+        assert token in section
+
+
+def test_readme_relative_links_resolve():
+    import re
+
+    text, _ = _readme_installation()
+    for target in re.findall(r"\]\(([^)#\s]+)(?:#[^)]*)?\)", text):
+        if "://" in target or target.startswith("mailto:"):
+            continue
+        assert (REPO_ROOT / target).exists(), target
