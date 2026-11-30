@@ -375,8 +375,12 @@ def main():
             p1 = ws.artifact_path(1)
             resolved_path = p2 if p2.exists() else p1
             if p2.exists() and p1.exists():
-                # Only trust a 02 recorded as built from the current 01.
-                if ws.recorded_input_sha(2, p1.name) != compute_sha256(p1):
+                # Ignore 02 only when a recorded stage-2 input hash differs from the current 01.
+                # With nothing recorded (hand-curated, failed or unrecorded stage 2) trust the file.
+                recorded = ws.recorded_input_sha(2, p1.name)
+                if recorded is None:
+                    print(f"Note: no recorded provenance for {p2.name}; using it as-is.", file=sys.stderr)
+                elif recorded != compute_sha256(p1):
                     print(f"Warning: ignoring stale {p2.name} (not built from the current {p1.name}); "
                           f"mapping {p1.name} directly.", file=sys.stderr)
                     resolved_path = p1
