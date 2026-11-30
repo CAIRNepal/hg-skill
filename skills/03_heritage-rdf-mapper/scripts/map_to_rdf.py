@@ -10,6 +10,8 @@ Prints a JSON report (records, triples, entity counts, unmapped fields).
 With --strict, exits 1 if any non-empty record field is not covered by a rule.
 """
 import argparse
+from contextlib import nullcontext
+from types import SimpleNamespace
 import json
 import re
 import sys
@@ -399,45 +401,49 @@ def main():
         print(f"Error: Input file not found: {resolved_path}", file=sys.stderr)
         return 1
 
-    if ws:
-        ws.record_stage_start(3, "map", {"mapping": str(mapping_path), "base": args.base, "input": str(resolved_path)})
+    stage_cm = (
+        ws.stage(3, "map", {"mapping": str(mapping_path), "base": args.base, "input": str(resolved_path)},
+                 inputs=[resolved_path])
+        if ws else nullcontext(SimpleNamespace(metrics={}, outputs=[], status="success", error=None))
+    )
+    with stage_cm as st:
 
-    data = json.load(open(resolved_path, encoding="utf-8"))
-    mapping = yaml.safe_load(open(mapping_path, encoding="utf-8"))
-    language = (data.get("source") or {}).get("language")
-    mapper = Mapper(mapping, args.base, language)
-    if "container" in mapping:
-        records = mapper.map_container(data)
-        unmapped = mapper.container_unmapped(data)
-    else:
-        records = data.get("records")
-        if records is None:
-            records = []
-            for col in [
-                "structures", "human_made_objects", "iconographic_objects",
-                "places", "guthis", "festivals", "ritual_events"
-            ]:
-                items = data.get(col, [])
-                if isinstance(items, list):
-                    records.extend(items)
-        for rec in records:
-            if isinstance(rec, dict) and "id" in rec:
-                mapper.map_record(rec)
-        unmapped = mapper.unmapped(records)
+        data = json.load(open(resolved_path, encoding="utf-8"))
+        mapping = yaml.safe_load(open(mapping_path, encoding="utf-8"))
+        language = (data.get("source") or {}).get("language")
+        mapper = Mapper(mapping, args.base, language)
+        if "container" in mapping:
+            records = mapper.map_container(data)
+            unmapped = mapper.container_unmapped(data)
+        else:
+            records = data.get("records")
+            if records is None:
+                records = []
+                for col in [
+                    "structures", "human_made_objects", "iconographic_objects",
+                    "places", "guthis", "festivals", "ritual_events"
+                ]:
+                    items = data.get(col, [])
+                    if isinstance(items, list):
+                        records.extend(items)
+            for rec in records:
+                if isinstance(rec, dict) and "id" in rec:
+                    mapper.map_record(rec)
+            unmapped = mapper.unmapped(records)
 
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    mapper.g.serialize(destination=str(out_path), format="turtle")
-    report = {
-        "mapping": mapping.get("name"),
-        "schema_version": (mapping.get("generated_from") or {}).get("schema_version"),
-        "records": len(records),
-        "triples": len(mapper.g),
-        "entities": mapper.counts,
-        "unmapped_fields": unmapped,
-        "out": str(out_path)
-    }
-    if ws:
-        ws.record_stage_finish(3, "map", status="success", metrics=report)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        mapper.g.serialize(destination=str(out_path), format="turtle")
+        report = {
+            "mapping": mapping.get("name"),
+            "schema_version": (mapping.get("generated_from") or {}).get("schema_version"),
+            "records": len(records),
+            "triples": len(mapper.g),
+            "entities": mapper.counts,
+            "unmapped_fields": unmapped,
+            "out": str(out_path)
+        }
+        st.metrics.update(report)
+        st.outputs.append(out_path)
 
     print(json.dumps(report, indent=2))
     return 1 if (args.strict and unmapped) else 0

@@ -37,9 +37,13 @@ def find_skill_dir(base_name: str) -> Path:
     return SKILLS_DIR / base_name
 
 
-def run_subcommand(cmd):
+def run_subcommand(cmd, ws=None):
     print("$", " ".join(map(str, cmd)))
-    return subprocess.run([str(c) for c in cmd]).returncode
+    rc = subprocess.run([str(c) for c in cmd]).returncode
+    if rc != 0 and ws is not None:
+        # A stage that died without recording its outcome must not stay in_progress.
+        ws.close_open_stages(f"stage process exited with code {rc}")
+    return rc
 
 
 def run_pipeline(
@@ -76,7 +80,7 @@ def run_pipeline(
         rc = run_subcommand([
             sys.executable, extract_dir / "scripts" / "ingest_raw.py",
             str(inp), "--run-dir", str(ws.run_dir)
-        ])
+        ], ws)
         if rc != 0:
             ws.finalize(status="failed", summary={"failed_stage": "stage_00_ingest"})
             return rc
@@ -87,7 +91,7 @@ def run_pipeline(
         rc = run_subcommand([
             sys.executable, extract_dir / "scripts" / "validate_extraction.py",
             "--run-dir", str(ws.run_dir)
-        ])
+        ], ws)
         if rc != 0:
             ws.finalize(status="failed", summary={"failed_stage": "stage_01_extract"})
             return rc
@@ -101,7 +105,7 @@ def run_pipeline(
         ]
         if interactive:
             resolve_cmd.append("--interactive")
-        rc = run_subcommand(resolve_cmd)
+        rc = run_subcommand(resolve_cmd, ws)
         if rc != 0:
             ws.finalize(status="failed", summary={"failed_stage": "stage_02_resolve"})
             return rc
@@ -113,7 +117,7 @@ def run_pipeline(
         "--run-dir", str(ws.run_dir),
         "--mapping", str(mapping_file),
         "--base", base_uri,
-    ])
+    ], ws)
     if rc != 0:
         ws.finalize(status="failed", summary={"failed_stage": "stage_03_map"})
         return rc
@@ -132,7 +136,7 @@ def run_pipeline(
     ]
     if ontology != "heritagegraph":
         validate_cmd.append("--allow-crm-only")  # alternate mappings emit no heritageGraph: instances
-    rc = run_subcommand(validate_cmd)
+    rc = run_subcommand(validate_cmd, ws)
 
     # Finalize workspace manifest
     p4 = ws.artifact_path(4)
@@ -144,6 +148,11 @@ def run_pipeline(
                 total_triples = rep.get("triples", 0)
         except Exception:
             pass
+
+    # Validator contract: rc 0 = conforms, rc 1 = violations found, rc >= 2 = validator crashed.
+    if rc >= 2:
+        ws.finalize(status="failed", summary={"failed_stage": "stage_04_validate"})
+        return rc
 
     ws.finalize(
         status="completed" if rc == 0 else "violations",
