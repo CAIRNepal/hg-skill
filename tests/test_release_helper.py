@@ -55,15 +55,36 @@ def test_existing_tag_refused(repo):
     assert (repo / MARKER).read_bytes() == b"main\n"
 
 
-def test_success_rewrites_marker_commits_and_tags(repo):
+def test_success_tags_a_commit_off_the_branch_and_leaves_branch_untouched(repo):
+    branch = git(repo, "rev-parse", "--abbrev-ref", "HEAD")
     before = git(repo, "rev-parse", "HEAD")
     release.cut_release("v1.2.3", repo)
-    assert (repo / MARKER).read_bytes() == b"v1.2.3\n"  # LF, no CRLF
-    assert git(repo, "tag") == "v1.2.3"
-    assert git(repo, "rev-parse", "v1.2.3^{commit}") == git(repo, "rev-parse", "HEAD")
-    assert git(repo, "rev-parse", "HEAD~1") == before
-    assert git(repo, "show", "v1.2.3:" + MARKER.as_posix()) == "v1.2.3"
+    # the working branch, HEAD and working tree are exactly as they were
+    assert git(repo, "rev-parse", "--abbrev-ref", "HEAD") == branch
+    assert git(repo, "rev-parse", "HEAD") == before
+    assert git(repo, "rev-parse", branch) == before
+    assert git(repo, "show", f"{branch}:{MARKER.as_posix()}") == "main"
+    assert (repo / MARKER).read_bytes() == b"main\n"
     assert git(repo, "status", "--porcelain") == ""
+    # the tag points at a release commit whose parent is the original tip
+    assert git(repo, "tag") == "v1.2.3"
+    assert git(repo, "show", "v1.2.3:" + MARKER.as_posix()) == "v1.2.3"
+    assert git(repo, "rev-parse", "v1.2.3^{commit}~1") == before
+    assert git(repo, "branch", "--list") .replace("*", "").split() == [branch]  # no stray branch
+
+
+def test_release_works_from_a_detached_head(repo):
+    head = git(repo, "rev-parse", "HEAD")
+    git(repo, "checkout", "-q", "--detach")
+    release.cut_release("v1.2.3", repo)
+    assert git(repo, "rev-parse", "HEAD") == head
+    assert git(repo, "show", "v1.2.3:" + MARKER.as_posix()) == "v1.2.3"
+
+
+def test_instructions_push_only_the_tag():
+    assert "git push origin HEAD" not in release.__doc__
+    assert "git push origin v1.2.3" in release.NEXT_STEPS.format(tag="v1.2.3")
+    assert "HEAD" not in release.NEXT_STEPS.format(tag="v1.2.3")
 
 
 def test_prerelease_tag_accepted(repo):

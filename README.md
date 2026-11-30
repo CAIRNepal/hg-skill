@@ -75,6 +75,8 @@ npx skills add CAIRNepal/hg-skill@v1.0.0 -a claude-code
 
 The skill's `VERSION` file is set to the same tag, so the bootstrap clones matching tooling. To update, run `npx skills update` (add `-g` or `-p` for one scope) and `npx skills check` to see whether updates exist.
 
+**Cutting a release (maintainers).** Run `python scripts/release.py vX.Y.Z`, then `git push origin vX.Y.Z`. The script builds a release commit with `VERSION` set to the tag on top of your current commit and tags it, without moving your branch, so `main` keeps `VERSION=main` and installs from `main` keep tracking `main`. The tag push triggers the release workflow.
+
 ### Telemetry
 
 The skills CLI sends anonymous install telemetry to skills.sh. Opt out with `DISABLE_TELEMETRY=1` or `DO_NOT_TRACK=1` in the environment.
