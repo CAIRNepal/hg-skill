@@ -55,4 +55,7 @@ jobs:
           HG_SKILL_DIR: ${{ runner.temp }}/hg-skill-clone
         run: |
           HG_SKILL_REF="$(git rev-parse HEAD)" python skills/heritagegraph-contribute/scripts/bootstrap.py
-          hg doctor --no-network
+          # The bootstrap installs into a venv next to the clone; run doctor with that venv's Python.
+          VENV="${HG_SKILL_DIR}-venv"
+          if [ -x "$VENV/bin/python" ]; then PY="$VENV/bin/python"; else PY="$VENV/Scripts/python.exe"; fi
+          "$PY" -m hg.cli doctor --no-network

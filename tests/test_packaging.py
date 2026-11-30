@@ -132,7 +132,7 @@ def test_validation_workflow_covers_both_oses_and_all_three_checks():
     assert set(job["strategy"]["matrix"]["os"]) == {"ubuntu-latest", "windows-latest"}
     text = str(job["steps"])
     assert "lint_skills.py" in text and "assert_listed_skills.py" in text
-    assert "bootstrap.py" in text and "hg doctor --no-network" in text and "HG_SKILL_REPO" in text
+    assert "bootstrap.py" in text and "hg.cli doctor --no-network" in text and "HG_SKILL_REPO" in text
     import re
 
     assert re.search(r"npx --yes skills@\d+\.\d+\.\d+ add", text), "skills CLI must be pinned to an exact version"
