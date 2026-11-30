@@ -31,11 +31,8 @@ for d in (COMMON_DIR, SRC_DIR, STAGE2_DIR):
     if str(d) not in sys.path:
         sys.path.insert(0, str(d))
 
-try:
-    from run_workspace import RunWorkspace
-except ImportError:
-    RunWorkspace = None
-from run_workspace import atomic_write_json
+# run_workspace lives in skills/common, which is put on sys.path above; it is required.
+from run_workspace import RunWorkspace, atomic_write_json
 
 try:
     from hg.mirror import OxigraphMirror, load_mirror
