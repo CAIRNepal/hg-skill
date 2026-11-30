@@ -126,6 +126,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         base_uri=args.base,
         shapes=args.shapes,
         interactive=args.interactive,
+        force=args.force,
     )
     if rc != 0:
         return rc
@@ -193,6 +194,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--base", default="https://cair-nepal.org/heritagegraph/", help="Base URI for local minting")
     p_run.add_argument("--shapes", default=None, help="Path to SHACL shapes file")
     p_run.add_argument("--interactive", "-i", action="store_true", help="Enable HITL interactive review in Stage 2")
+    p_run.add_argument("--force", action="store_true",
+                       help="Re-initialise an existing run directory, archiving its previous manifest")
     p_run.set_defaults(func=cmd_run)
 
     # hg diff
