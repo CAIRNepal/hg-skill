@@ -34,3 +34,20 @@ def test_main_exit_codes(tmp_path, monkeypatch):
     assert mod.main(["heritagegraph-contribute"]) == 0
     monkeypatch.setattr("sys.stdin", io.StringIO(SAMPLE))
     assert mod.main(["other"]) == 1
+
+
+def test_tolerates_ascii_pipes_and_different_indent_width():
+    out = "Available Skills\n|  heritagegraph-contribute\n|\n|      Transform and contribute records.\n|\n"
+    assert mod.listed_skills(out) == ["heritagegraph-contribute"]
+
+
+def test_footer_after_the_box_is_not_a_skill():
+    out = SAMPLE + "\nDone in 1s\n"
+    assert mod.listed_skills(out) == ["heritagegraph-contribute"]
+
+
+def test_unrecognised_output_is_reported_with_the_raw_text(capsys, monkeypatch):
+    import io
+    monkeypatch.setattr("sys.stdin", io.StringIO("something entirely different\n"))
+    assert mod.main(["heritagegraph-contribute"]) == 1
+    assert "something entirely different" in capsys.readouterr().err

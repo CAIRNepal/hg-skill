@@ -133,6 +133,9 @@ def test_validation_workflow_covers_both_oses_and_all_three_checks():
     text = str(job["steps"])
     assert "lint_skills.py" in text and "assert_listed_skills.py" in text
     assert "bootstrap.py" in text and "hg doctor --no-network" in text and "HG_SKILL_REPO" in text
+    import re
+
+    assert re.search(r"npx --yes skills@\d+\.\d+\.\d+ add", text), "skills CLI must be pinned to an exact version"
 
 
 def test_release_workflow_checks_marker_and_creates_release():
@@ -143,6 +146,11 @@ def test_release_workflow_checks_marker_and_creates_release():
     text = str(job["steps"])
     assert "heritagegraph-contribute/VERSION" in text
     assert "gh release create" in text and "--generate-notes" in text
+    assert "--prerelease" in text and "*-*" in text  # tags with a suffix are prereleases
+    steps = [str(st) for st in job["steps"]]
+    lint = next(i for i, st in enumerate(steps) if "lint_skills.py" in st)
+    publish = next(i for i, st in enumerate(steps) if "gh release create" in st)
+    assert lint < publish  # lint before publishing
 
 
 def _readme_installation():
