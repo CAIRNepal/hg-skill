@@ -10,10 +10,12 @@ Usage: python scripts/lint_skills.py [skills_dir]   (exit 1 on any error)
 """
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
 CONTRIBUTOR = "heritagegraph-contribute"
+BLOCK_SCALAR = re.compile(r"[>|][-+]?[1-9]?|[>|][1-9][-+]?")
 
 
 def _unquote(value: str) -> str:
@@ -34,15 +36,36 @@ def parse_frontmatter(text: str) -> dict | None:
         return None
     data: dict = {}
     current: dict | None = None
-    for line in lines[1:end]:
+    body = lines[1:end]
+    n = 0
+    while n < len(body):
+        line = body[n]
+        n += 1
         if not line.strip() or line.lstrip().startswith("#"):
             continue
         key, sep, value = line.strip().partition(":")
         if not sep:
             continue
-        if line[0] in " \t" and current is not None:
+        nested = line[0] in " \t" and current is not None
+        value = value.strip()
+        if BLOCK_SCALAR.fullmatch(value):
+            # `>` / `|` (with optional -/+ and indent digit): the value is the indented lines below
+            parent_indent = len(line) - len(line.lstrip())
+            parts = []
+            while n < len(body) and (not body[n].strip() or len(body[n]) - len(body[n].lstrip()) > parent_indent):
+                parts.append(body[n].strip())
+                n += 1
+            sep_char = " " if value[0] == ">" else "\n"
+            value = sep_char.join(p for p in parts if p).strip()
+            if nested:
+                current[key] = value
+            else:
+                current = None
+                data[key] = value
+            continue
+        if nested:
             current[key] = _unquote(value)
-        elif value.strip() == "":
+        elif value == "":
             current = data.setdefault(key, {})
         else:
             current = None

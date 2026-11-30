@@ -85,3 +85,37 @@ def test_cli_exit_codes(good):
     make_skill(good, "01_bad", name="bad")
     bad = subprocess.run([sys.executable, script, str(good)], capture_output=True, text=True)
     assert bad.returncode == 1 and "01_bad" in bad.stdout + bad.stderr
+
+
+# --- block scalars ------------------------------------------------------------
+
+
+def _fm(*body):
+    return lint.parse_frontmatter("\n".join(["---", *body, "---", "# b"]))
+
+
+@pytest.mark.parametrize("ind", [">", ">-", ">+", "|", "|-", "|+"])
+def test_block_scalar_value_is_the_joined_continuation_text(ind):
+    fm = _fm("name: x", f"description: {ind}", "  First line", "  second: has a colon", "metadata:", "  internal: true")
+    assert "First line" in fm["description"] and "second: has a colon" in fm["description"]
+    assert fm["description"].strip() not in (">", "|", ">-", "|-")
+    assert "second" not in fm  # no bogus key from the continuation line
+    assert fm["metadata"] == {"internal": "true"}
+
+
+def test_empty_folded_description_fails_lint(good):
+    make_skill(good, "extra", raw="---\nname: extra\ndescription: >-\n---\n# b")
+    assert any("extra" in e and "description" in e for e in lint.lint_skills(good))
+
+
+def test_blank_only_folded_description_fails_lint(good):
+    make_skill(good, "extra", raw="---\nname: extra\ndescription: |\n\n   \nmetadata:\n  internal: true\n---\n# b")
+    assert any("extra" in e and "description" in e for e in lint.lint_skills(good))
+
+
+def test_folded_description_with_colon_passes_lint(good):
+    make_skill(
+        good, "extra",
+        raw="---\nname: extra\ndescription: >-\n  Use when: the user asks\n  for things\n---\n# b",
+    )
+    assert lint.lint_skills(good) == []
