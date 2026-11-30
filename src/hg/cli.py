@@ -107,15 +107,15 @@ def cmd_run(args: argparse.Namespace) -> int:
     # Resolve mirror snapshot if not explicitly provided
     mirror_path = args.mirror
     if not mirror_path:
-        # Check default cache for latest snapshot
-        cache_dir = Path(args.cache_dir) if args.cache_dir else Path.home() / ".cache" / "heritagegraph"
-        if not cache_dir.exists():
-            cache_dir = Path(".cache/heritagegraph")
-        snap_dir = cache_dir / "snapshots"
-        if snap_dir.exists():
-            snaps = sorted(list(snap_dir.glob("*.nt")) + list(snap_dir.glob("*.ttl")), reverse=True)
-            if snaps:
-                mirror_path = str(snaps[0])
+        from hg.cache import resolve_mirror_snapshot
+
+        try:
+            mirror_path = str(resolve_mirror_snapshot(args.cache_dir))
+        except FileNotFoundError:
+            mirror_path = None  # no synced snapshot: diff gate is skipped
+        except ValueError as exc:  # includes ChecksumMismatchError
+            print(f"Mirror snapshot verification failed: {exc}", file=sys.stderr)
+            return 1
 
     rc = run_pipeline(
         input_path=args.input,
@@ -182,7 +182,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # hg sync
     p_sync = subparsers.add_parser("sync", help="Synchronize ontology assets and KG snapshot from S3")
-    p_sync.add_argument("--cache-dir", default=None, help="Cache directory (default: ~/.cache/heritagegraph)")
+    p_sync.add_argument("--cache-dir", default=None, help="Cache directory (default: $HG_CACHE_DIR or ~/.cache/heritagegraph)")
     p_sync.add_argument("--offline", action="store_true", help="Use local cache without querying remote S3")
     p_sync.add_argument("--ontology-only", action="store_true", help="Sync only ontology schemas and shapes")
     p_sync.add_argument("--snapshots-only", action="store_true", help="Sync only latest knowledge graph snapshot")
