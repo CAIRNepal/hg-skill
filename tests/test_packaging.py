@@ -70,3 +70,10 @@ def test_ci_runs_matrix_with_install_drift_check_and_tests():
     assert "doctor --no-network" in runs
     assert "generate_mapping.py --check" in runs
     assert runs.index("generate_mapping.py --check") < runs.index("pytest")
+
+
+def test_gitattributes_has_no_bom():
+    from pathlib import Path
+
+    data = (Path(__file__).resolve().parents[1] / ".gitattributes").read_bytes()
+    assert not data.startswith(b"\xef\xbb\xbf"), "BOM makes older git ignore the first rule"
