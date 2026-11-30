@@ -155,6 +155,12 @@ def run_pipeline(
         validate_cmd.append("--allow-crm-only")  # alternate mappings emit no heritageGraph: instances
     rc = run_subcommand(validate_cmd, ws)
 
+    ws.record_provenance(
+        mapping=mapping_file,
+        shapes=shapes_path,
+        gazetteers_dir=find_skill_dir("heritage-entity-resolution") / "assets" / "gazetteers",
+    )
+
     # Finalize workspace manifest
     p4 = ws.artifact_path(4)
     total_triples = 0
