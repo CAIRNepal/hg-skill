@@ -141,3 +141,79 @@ def test_installs_editable_and_hg_doctor_passes(source, tmp_path):
     d = subprocess.run([py, "-m", "hg.cli", "doctor", "--no-network"],
                        cwd=dest, capture_output=True, text=True)
     assert d.returncode == 0, d.stdout + d.stderr
+
+
+# --- stdout contract, venv decision, dirty/diverged clones -------------------
+
+
+def _load_bootstrap():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("hg_bootstrap", BOOTSTRAP)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_last_stdout_line_is_the_bare_clone_path(source, tmp_path):
+    dest = tmp_path / "clone"
+    r = run_bootstrap("--repo", str(source), "--dest", str(dest), "--no-install")
+    assert r.returncode == 0, r.stderr
+    last = r.stdout.rstrip("\n").splitlines()[-1]
+    assert Path(last) == dest.resolve()
+    assert "ready" in r.stdout.lower() or "ready" in r.stderr.lower()
+
+
+def test_venv_plan_defaults_to_a_venv_outside_the_clone(tmp_path):
+    bs = _load_bootstrap()
+    dest = tmp_path / "home" / "hg-skill"
+    plan = bs.plan_python(dest, no_venv=False, in_venv=False)
+    assert plan.venv_dir == dest.parent / "hg-skill-venv"
+    assert dest not in plan.venv_dir.parents
+    assert plan.python == bs.venv_python(plan.venv_dir)
+
+
+def test_venv_plan_escape_hatch_and_existing_venv(tmp_path):
+    bs = _load_bootstrap()
+    dest = tmp_path / "hg-skill"
+    assert bs.plan_python(dest, no_venv=True, in_venv=False).venv_dir is None
+    assert bs.plan_python(dest, no_venv=True, in_venv=False).python == sys.executable
+    # already inside a virtual environment: install there, do not nest another
+    inside = bs.plan_python(dest, no_venv=False, in_venv=True)
+    assert inside.venv_dir is None and inside.python == sys.executable
+
+
+def test_dirty_clone_on_ref_change_reports_clearly_and_keeps_changes(source, tmp_path):
+    dest = tmp_path / "clone"
+    base = ("--repo", str(source), "--dest", str(dest), "--no-install")
+    assert run_bootstrap(*base).returncode == 0
+    # make a tracked file differ on both refs so switching conflicts
+    git(dest, "checkout", "-q", "other")
+    (dest / "OTHER.txt").write_text("my local edit\n")
+    r = run_bootstrap(*base, "--ref", "main")
+    assert r.returncode != 0
+    assert "local changes" in r.stderr.lower() and "nothing was discarded" in r.stderr.lower()
+    assert (dest / "OTHER.txt").read_text() == "my local edit\n"
+
+
+def test_diverged_clone_reports_clearly_and_keeps_commits(source, tmp_path):
+    dest = tmp_path / "clone"
+    base = ("--repo", str(source), "--dest", str(dest), "--no-install")
+    assert run_bootstrap(*base).returncode == 0
+    (dest / "local.txt").write_text("mine\n")
+    git(dest, "add", "local.txt")
+    git(dest, "commit", "-q", "-m", "local work")
+    # upstream moves on, so main and origin/main diverge
+    (source / "UPSTREAM.txt").write_text("u\n")
+    git(source, "add", "UPSTREAM.txt")
+    git(source, "commit", "-q", "-m", "upstream")
+    try:
+        r = run_bootstrap(*base)
+        assert r.returncode != 0
+        err = r.stderr.lower()
+        assert "diverged" in err or "local changes" in err
+        assert "nothing was discarded" in err
+        assert "git merge --ff-only" not in r.stderr.split("bootstrap error:")[0]
+        assert (dest / "local.txt").exists()
+    finally:
+        git(source, "reset", "-q", "--hard", "HEAD~1")

@@ -2,13 +2,19 @@
 """Bootstrap the HeritageGraph toolchain for the contributor skill.
 
 Clones the hg-skill repository at the ref named in the skill's ``VERSION``
-marker into a per-user folder, then runs ``pip install -e .`` there. Safe to
-re-run: an existing clone is reused and moved to the requested ref.
+marker into a per-user folder, creates a virtual environment next to it and
+runs ``pip install -e .`` there (so PEP 668 "externally managed" systems work).
+Safe to re-run: an existing clone is reused and moved to the requested ref;
+local changes are never discarded.
+
+Output contract: status text first, the exact ``hg`` invocation next, and the
+bare clone path as the very last line of stdout.
 
 Overrides (for tests and mirrors):
   --repo / HG_SKILL_REPO   repository URL or local path
   --dest / HG_SKILL_DIR    clone folder (default ~/.heritagegraph/hg-skill)
   --ref  / HG_SKILL_REF    ref to check out (default: contents of VERSION)
+  --no-venv                install into the running interpreter instead of a venv
 
 Standard library only; works on Windows, macOS and Linux.
 """
@@ -21,6 +27,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 DEFAULT_REPO = "https://github.com/CAIRNepal/hg-skill.git"
 MARKER = Path(__file__).resolve().parent.parent / "VERSION"
@@ -71,19 +78,33 @@ def check_prerequisites(install: bool) -> None:
             )
 
 
+def _unsafe(dest: Path, ref: str, what: str, proc: subprocess.CompletedProcess) -> BootstrapError:
+    return BootstrapError(
+        f"the existing clone at {dest} {what}, so it cannot be moved to '{ref}'. "
+        "Nothing was discarded. Commit or stash your changes (or push them elsewhere) and re-run, "
+        f"or use a fresh clone with --dest <new folder>.\ngit said: {proc.stderr.strip()}"
+    )
+
+
 def checkout(dest: Path, ref: str) -> None:
     """Move an existing clone to ``ref`` (branch, tag or commit) without discarding local work."""
     git("fetch", "--tags", "--force", "origin", cwd=dest)
     if git("rev-parse", "--verify", "--quiet", f"refs/remotes/origin/{ref}", cwd=dest, check=False).returncode == 0:
         if git("rev-parse", "--verify", "--quiet", f"refs/heads/{ref}", cwd=dest, check=False).returncode == 0:
-            git("checkout", ref, cwd=dest)
-            git("merge", "--ff-only", f"origin/{ref}", cwd=dest)
+            co = git("checkout", ref, cwd=dest, check=False)
+            if co.returncode != 0:
+                raise _unsafe(dest, ref, "has local changes that conflict with it", co)
+            merge = git("merge", "--ff-only", f"origin/{ref}", cwd=dest, check=False)
+            if merge.returncode != 0:
+                raise _unsafe(dest, ref, f"has diverged from origin/{ref} (local commits or changes)", merge)
         else:
             git("checkout", "-b", ref, "--track", f"origin/{ref}", cwd=dest)
         return
     if git("rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", cwd=dest, check=False).returncode != 0:
         raise BootstrapError(f"ref '{ref}' not found in {dest} (not a branch, tag or commit of the repository).")
-    git("checkout", "--detach", ref, cwd=dest)
+    co = git("checkout", "--detach", ref, cwd=dest, check=False)
+    if co.returncode != 0:
+        raise _unsafe(dest, ref, "has local changes that conflict with it", co)
 
 
 def ensure_clone(repo: str, dest: Path, ref: str) -> None:
@@ -98,10 +119,51 @@ def ensure_clone(repo: str, dest: Path, ref: str) -> None:
     checkout(dest, ref)
 
 
-def pip_install(dest: Path, extra: list[str]) -> None:
-    cmd = [sys.executable, "-m", "pip", "install", "-e", ".", *extra]
+def venv_python(venv_dir: Path) -> str:
+    scripts = venv_dir / ("Scripts" if os.name == "nt" else "bin")
+    return str(scripts / ("python.exe" if os.name == "nt" else "python"))
+
+
+class PythonPlan(NamedTuple):
+    python: str
+    venv_dir: Path | None  # None: install into ``python`` as it is
+
+
+def in_virtualenv() -> bool:
+    return sys.prefix != getattr(sys, "base_prefix", sys.prefix)
+
+
+def plan_python(dest: Path, no_venv: bool, in_venv: bool) -> PythonPlan:
+    """Decide where to install: a venv beside the clone, or the running interpreter.
+
+    The venv lives outside the clone (``<dest parent>/<dest name>-venv``) so it never
+    dirties the git working tree. If we already run inside a venv, use it as is.
+    """
+    if no_venv or in_venv:
+        return PythonPlan(sys.executable, None)
+    venv_dir = dest.parent / f"{dest.name}-venv"
+    return PythonPlan(venv_python(venv_dir), venv_dir)
+
+
+def ensure_venv(venv_dir: Path) -> None:
+    if Path(venv_python(venv_dir)).exists():
+        print(f"Reusing virtual environment at {venv_dir}")
+        return
+    print(f"Creating virtual environment at {venv_dir}")
+    proc = subprocess.run([sys.executable, "-m", "venv", str(venv_dir)], capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise BootstrapError(
+            f"could not create a virtual environment at {venv_dir}: {proc.stderr.strip()}\n"
+            "On Debian/Ubuntu install `python3-venv`; or re-run with --no-venv to install into the "
+            "current interpreter."
+        )
+
+
+def pip_install(python: str, dest: Path, extra: list[str]) -> None:
+    cmd = [python, "-m", "pip", "install", "-e", ".", *extra]
     print("Running: " + " ".join(cmd))
-    if subprocess.run(cmd, cwd=dest).returncode != 0:
+    # keep stdout reserved for our own contract: pip's output goes to stderr
+    if subprocess.run(cmd, cwd=dest, stdout=sys.stderr).returncode != 0:
         raise BootstrapError("pip install -e . failed; see the output above.")
 
 
@@ -111,6 +173,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--dest", default=os.environ.get("HG_SKILL_DIR"), help="default: ~/.heritagegraph/hg-skill")
     p.add_argument("--ref", default=os.environ.get("HG_SKILL_REF"), help="default: contents of VERSION")
     p.add_argument("--no-install", action="store_true", help="clone/checkout only; skip pip install")
+    p.add_argument("--no-venv", action="store_true",
+                   help="install into the running interpreter instead of a venv beside the clone")
     p.add_argument("--pip-args", default="", help="extra arguments for pip install (shell-quoted string)")
     args = p.parse_args(argv)
 
@@ -120,12 +184,21 @@ def main(argv: list[str] | None = None) -> int:
         dest = Path(args.dest).expanduser() if args.dest else default_dest()
         dest = dest.resolve()
         ensure_clone(args.repo, dest, ref)
+        python = None
         if not args.no_install:
-            pip_install(dest, shlex.split(args.pip_args))
+            plan = plan_python(dest, args.no_venv, in_virtualenv())
+            if plan.venv_dir is not None:
+                ensure_venv(plan.venv_dir)
+            pip_install(plan.python, dest, shlex.split(args.pip_args))
+            python = plan.python
     except BootstrapError as exc:
         print(f"bootstrap error: {exc}", file=sys.stderr)
         return 1
-    print(f"HeritageGraph toolchain ready at {dest} (ref: {ref})")
+    print(f"HeritageGraph toolchain ready (ref: {ref})")
+    if python is not None:
+        exe = f'"{python}"' if " " in python else python
+        print(f"Run hg from the clone as: {exe} -m hg.cli <command>   (for example: {exe} -m hg.cli doctor)")
+    print(dest)  # contract: the bare clone path is the very last stdout line
     return 0
 
 

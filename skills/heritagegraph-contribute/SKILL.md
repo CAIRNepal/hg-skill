@@ -20,10 +20,12 @@ Activate this skill when:
    ```bash
    python scripts/bootstrap.py
    ```
-   It clones `CAIRNepal/hg-skill` at the ref named in this skill's `VERSION` file (`main` by default, a release tag in tagged releases) into `~/.heritagegraph/hg-skill`, then runs `pip install -e .`. Re-running is safe: an existing clone is reused and moved to the `VERSION` ref. It prints the clone path on its last line and fails with a clear message if git, Python (3.10+) or pip is missing.
-   Overrides: `--repo` / `HG_SKILL_REPO`, `--dest` / `HG_SKILL_DIR`, `--ref` / `HG_SKILL_REF`.
+   It clones `CAIRNepal/hg-skill` at the ref named in this skill's `VERSION` file (`main` by default, a release tag in tagged releases) into `~/.heritagegraph/hg-skill`, creates a virtual environment beside it (`~/.heritagegraph/hg-skill-venv`, outside the clone; this avoids "externally managed environment" pip errors), and runs `pip install -e .` there. Re-running is safe: an existing clone is reused and moved to the `VERSION` ref, and local changes are never discarded (if the clone has local changes or has diverged, it stops and says what to do). It fails with a clear message if git, Python (3.10+) or pip is missing.
 
-   From here on, run every `hg` command from the clone (`cd ~/.heritagegraph/hg-skill`, or the `--dest` you chose), and read the stage skills there: `skills/00_heritage-to-rdf/SKILL.md` through `skills/04_heritage-shacl-validate/SKILL.md`. They are not installed alongside this skill. If `hg` is not on PATH, use `python -m hg.cli` instead.
+   Output contract: the **last line of stdout is the bare clone path**. The line above it gives the exact `hg` invocation, the venv's own Python, for example `~/.heritagegraph/hg-skill-venv/bin/python -m hg.cli <command>` (`Scripts\python.exe` on Windows). Use that full invocation wherever this skill says `hg`; do not rely on `hg` being on PATH.
+   Overrides: `--repo` / `HG_SKILL_REPO`, `--dest` / `HG_SKILL_DIR`, `--ref` / `HG_SKILL_REF`, `--no-venv` (install into the running interpreter instead; use only when it is already a virtual environment or pip allows it).
+
+   From here on, run every `hg` command from the clone (the printed path), using the printed invocation, and read the stage skills there: `skills/00_heritage-to-rdf/SKILL.md` through `skills/04_heritage-shacl-validate/SKILL.md`. They are not installed alongside this skill.
 
 1. **Check Readiness & Sync (Pre-flight)**, from the clone:
    ```bash
