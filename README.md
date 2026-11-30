@@ -67,6 +67,18 @@ flowchart LR
 
 ---
 
+## Installation
+
+Install from a checkout in editable mode only:
+
+```bash
+pip install -e .
+```
+
+The `hg` CLI locates `skills/`, `schemas/` and `runs/` relative to the repository, so a regular
+(non-editable) `pip install .` is not supported. `hg doctor` and `hg run` report a clear error
+when the repository layout is not found next to the package.
+
 ## Core Pipeline Stages
 
 The transformation pipeline is organized under [`skills/`](skills/):

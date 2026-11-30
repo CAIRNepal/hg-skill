@@ -143,7 +143,7 @@ def test_hg_run_force_archives_prior_history(tmp_path):
     with ws.stage(0, "ingest"):
         pass
     old = ws.load_manifest()
-    rc = cli_main(["run", str(csv), "--run-dir", str(run_dir), "--force", "--mirror", str(tmp_path / "none.nt")])
+    rc = cli_main(["run", str(csv), "--run-dir", str(run_dir), "--force"])
     assert rc != 0  # stage 1 is still LLM-authored
     archives = list((run_dir / "archive").glob("manifest.*.json"))
     assert len(archives) == 1
