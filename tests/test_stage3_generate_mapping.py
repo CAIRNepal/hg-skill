@@ -95,7 +95,9 @@ def test_committed_yarrrml_mapping_is_fresh():
 
 def test_header_records_schema_version_and_checksum(mapping):
     assert mapping["generated_from"]["schema_version"] == SchemaView(str(SCHEMA)).schema.version
-    assert mapping["generated_from"]["sha256"] == hashlib.sha256(SCHEMA.read_bytes()).hexdigest()
+    # The recorded hash ignores line-ending differences between LF and CRLF checkouts.
+    normalised = SCHEMA.read_bytes().replace(b"\r\n", b"\n")
+    assert mapping["generated_from"]["sha256"] == hashlib.sha256(normalised).hexdigest()
 
 
 def test_stale_mapping_is_detected(generated, tmp_path):
