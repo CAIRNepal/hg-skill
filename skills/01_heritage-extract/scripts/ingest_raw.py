@@ -27,11 +27,8 @@ from ingest_tabular import ingest_csv, ingest_excel, ingest_json
 from ingest_pdf import ingest_pdf
 from recognize_heritage import scan_text_for_heritage_entities
 
-try:
-    from run_workspace import RunWorkspace
-except ImportError:
-    RunWorkspace = None
-from run_workspace import atomic_write_text
+# run_workspace lives in skills/common, which is put on sys.path above; it is required.
+from run_workspace import RunWorkspace, atomic_write_text
 
 
 def _extract_all_text(rec: dict) -> str:

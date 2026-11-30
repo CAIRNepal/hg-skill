@@ -28,11 +28,8 @@ COMMON_DIR = REPO_ROOT / "skills" / "common"
 if str(COMMON_DIR) not in sys.path:
     sys.path.insert(0, str(COMMON_DIR))
 
-try:
-    from run_workspace import RunWorkspace
-except ImportError:
-    RunWorkspace = None
-from run_workspace import atomic_write, compute_sha256
+# run_workspace lives in skills/common, which is put on sys.path above; it is required.
+from run_workspace import RunWorkspace, atomic_write, compute_sha256
 
 BUILTIN_PREFIXES = {
     "rdf": str(RDF), "rdfs": str(RDFS), "xsd": str(XSD), "skos": str(SKOS), "dcterms": str(DCTERMS),
