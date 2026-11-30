@@ -67,10 +67,9 @@ def check_packages(packages: List[Tuple[str, str]]) -> List[Dict[str, Any]]:
 
 def check_cache(cache_dir: Optional[Path] = None) -> Dict[str, Any]:
     """Check status of local HeritageGraph cache."""
-    if cache_dir is None:
-        cache_dir = Path.home() / ".cache" / "heritagegraph"
-        if not cache_dir.exists():
-            cache_dir = Path(".cache/heritagegraph")
+    from hg.cache import resolve_cache_dir
+
+    cache_dir = resolve_cache_dir(cache_dir)
 
     exists = cache_dir.exists()
     ontology_present = False
