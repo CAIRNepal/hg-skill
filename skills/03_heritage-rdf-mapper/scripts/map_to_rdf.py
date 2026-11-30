@@ -30,6 +30,7 @@ try:
     from run_workspace import RunWorkspace
 except ImportError:
     RunWorkspace = None
+from run_workspace import atomic_write
 
 BUILTIN_PREFIXES = {
     "rdf": str(RDF), "rdfs": str(RDFS), "xsd": str(XSD), "skos": str(SKOS), "dcterms": str(DCTERMS),
@@ -426,7 +427,7 @@ def main():
         unmapped = mapper.unmapped(records)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    mapper.g.serialize(destination=str(out_path), format="turtle")
+    atomic_write(out_path, lambda f: mapper.g.serialize(destination=f, format="turtle"), binary=True)
     report = {
         "mapping": mapping.get("name"),
         "schema_version": (mapping.get("generated_from") or {}).get("schema_version"),

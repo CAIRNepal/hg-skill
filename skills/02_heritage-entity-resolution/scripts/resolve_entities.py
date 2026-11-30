@@ -29,6 +29,7 @@ try:
     from run_workspace import RunWorkspace
 except ImportError:
     RunWorkspace = None
+from run_workspace import atomic_write_json
 
 try:
     from hg.mirror import OxigraphMirror, load_mirror
@@ -589,14 +590,12 @@ def main(argv: Optional[List[str]] = None):
 
     # Save 02_resolved.json
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(out_path, "w", encoding="utf-8") as f:
-        json.dump(resolved_data, f, indent=2, ensure_ascii=False)
+    atomic_write_json(out_path, resolved_data)
 
     # Save 02_review_queue.json if review queue path is known; remove stale file if queue is empty
     if review_queue_path:
         if review_queue:
-            with open(review_queue_path, "w", encoding="utf-8") as f:
-                json.dump(review_queue, f, indent=2, ensure_ascii=False)
+            atomic_write_json(review_queue_path, review_queue)
         elif review_queue_path.exists():
             try:
                 review_queue_path.unlink()
