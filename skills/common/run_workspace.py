@@ -233,6 +233,43 @@ def get_git_commit() -> Optional[str]:
     return None
 
 
+def get_git_dirty() -> Optional[bool]:
+    """True if the repo working tree has uncommitted changes; None if git is unavailable."""
+    try:
+        res = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=str(REPO_ROOT),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=5,
+        )
+        if res.returncode == 0:
+            return bool(res.stdout.strip())
+    except Exception:
+        pass
+    return None
+
+
+def read_schema_version() -> Optional[str]:
+    """Read the LinkML ``version:`` from schemas/HeritageGraph.yaml."""
+    try:
+        text = (REPO_ROOT / "schemas" / "HeritageGraph.yaml").read_text(encoding="utf-8")
+    except OSError:
+        return None
+    m = re.search(r"^version:\s*['\"]?([^\s'\"#]+)", text, re.M)
+    return m.group(1) if m else None
+
+
+def _repo_relative(path: Union[str, Path]) -> str:
+    """Return path relative to the repo root (posix), or just its file name if outside it."""
+    p = Path(path).resolve()
+    try:
+        return p.relative_to(REPO_ROOT).as_posix()
+    except ValueError:
+        return p.name
+
+
 def _serialized(method):
     """Run a manifest read-modify-write method under the run's manifest lock."""
     @functools.wraps(method)
@@ -266,7 +303,7 @@ class RunWorkspace:
         source_path: Union[str, Path],
         run_dir: Optional[Union[str, Path]] = None,
         base_dir: Optional[Union[str, Path]] = None,
-        schema_version: str = "1.0.1",
+        schema_version: Optional[str] = None,
         force: bool = False,
     ) -> "RunWorkspace":
         """Initialize a new RunWorkspace with a fresh manifest.json.
@@ -331,8 +368,9 @@ class RunWorkspace:
             "status": "in_progress",
             "source": source_info,
             "environment": {
-                "schema_version": schema_version,
+                "schema_version": schema_version or read_schema_version(),
                 "git_commit": get_git_commit(),
+                "git_dirty": get_git_dirty(),
                 "python_version": sys.version.split()[0],
             },
             "stages": {},
@@ -532,6 +570,42 @@ class RunWorkspace:
                     st["stage_index"], st.get("stage_name"), status="failed", error=error
                 )
                 m = self.load_manifest()
+
+    @_serialized
+    def record_provenance(
+        self,
+        mapping: Optional[Union[str, Path]] = None,
+        shapes: Optional[Union[str, Path]] = None,
+        gazetteers_dir: Optional[Union[str, Path]] = None,
+    ) -> None:
+        """Record SHA-256 hashes of the mapping, SHACL shapes and gazetteer files used by the run.
+
+        Paths are stored relative to the repo root (file name only if outside it).
+        """
+        def ref(p: Union[str, Path]) -> Dict[str, Any]:
+            return {"path": _repo_relative(p), "sha256": compute_sha256(p) if Path(p).is_file() else None}
+
+        prov: Dict[str, Any] = {}
+        if mapping:
+            prov["mapping"] = ref(mapping)
+        if shapes:
+            prov["shapes"] = ref(shapes)
+        if gazetteers_dir and Path(gazetteers_dir).is_dir():
+            prov["gazetteers"] = [ref(f) for f in sorted(Path(gazetteers_dir).glob("*.csv"))]
+        m = self.load_manifest()
+        m.setdefault("provenance", {}).update(prov)
+        self.save_manifest(m)
+
+    @_serialized
+    def record_mirror(self, snapshot: Union[str, Path], verification: str) -> None:
+        """Record the mirror snapshot used (file name, SHA-256, verification status)."""
+        m = self.load_manifest()
+        m["mirror"] = {
+            "path": Path(snapshot).name,
+            "sha256": compute_sha256(snapshot),
+            "verification": verification,
+        }
+        self.save_manifest(m)
 
     @_serialized
     def record_evidence_and_rights(

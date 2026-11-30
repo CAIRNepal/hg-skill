@@ -106,11 +106,13 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     # Resolve mirror snapshot if not explicitly provided
     mirror_path = args.mirror
+    mirror_verification = "unverified"
     if not mirror_path:
         from hg.cache import resolve_mirror_snapshot
 
         try:
             mirror_path = str(resolve_mirror_snapshot(args.cache_dir))
+            mirror_verification = "verified"
         except FileNotFoundError:
             mirror_path = None  # no synced snapshot: diff gate is skipped
         except ValueError as exc:  # includes ChecksumMismatchError
@@ -131,6 +133,9 @@ def cmd_run(args: argparse.Namespace) -> int:
 
     # Run Stage 5 (diff) if mirror is available
     if mirror_path:
+        from run_workspace import RunWorkspace
+
+        RunWorkspace(run_path).record_mirror(mirror_path, mirror_verification)
         diff_script = SKILLS_DIR / "05_heritage-diff" / "scripts" / "diff_graph.py"
         if str(diff_script.parent) not in sys.path:
             sys.path.insert(0, str(diff_script.parent))
