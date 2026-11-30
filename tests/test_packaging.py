@@ -77,3 +77,15 @@ def test_gitattributes_has_no_bom():
 
     data = (Path(__file__).resolve().parents[1] / ".gitattributes").read_bytes()
     assert not data.startswith(b"\xef\xbb\xbf"), "BOM makes older git ignore the first rule"
+
+
+def test_doctor_reports_missing_requests_without_traceback(monkeypatch, capsys):
+    for mod in ("hg.doctor", "hg.sync", "requests"):
+        monkeypatch.delitem(sys.modules, mod, raising=False)
+    monkeypatch.setitem(sys.modules, "requests", None)  # import requests -> ImportError
+    from hg import doctor
+
+    rc = doctor.run_doctor(check_network=False, verbose=True)["healthy"]
+    out = capsys.readouterr().out
+    assert rc is False
+    assert "requests" in out

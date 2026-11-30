@@ -28,7 +28,7 @@ except ImportError:
     HAS_BOTO3 = False
 
 
-DEFAULT_BUCKET = "cair-nepal-heritagegraph-opendata"
+from hg.cache import DEFAULT_BUCKET  # noqa: E402,F401  (re-exported)
 DEFAULT_USER_AGENT = "hg-skill/0.1"
 
 ONTOLOGY_FILES = [

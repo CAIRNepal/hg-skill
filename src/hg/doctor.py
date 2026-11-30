@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 import urllib.request
 
-from hg.sync import DEFAULT_BUCKET
+from hg.cache import DEFAULT_BUCKET
 
 REQUIRED_PACKAGES = [
     ("pyoxigraph", "pyoxigraph"),
