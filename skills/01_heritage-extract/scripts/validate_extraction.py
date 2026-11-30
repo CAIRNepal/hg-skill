@@ -150,7 +150,8 @@ def main():
         return 1
 
     stage_cm = (
-        ws.stage(1, "extract", {"validator": "validate_extraction.py", "file": str(target_file)})
+        ws.stage(1, "extract", {"validator": "validate_extraction.py", "file": str(target_file)},
+                 inputs=[ws.artifact_path(0)] if ws.artifact_path(0).exists() else [])
         if ws else nullcontext(SimpleNamespace(metrics={}, outputs=[], status="success", error=None))
     )
     with stage_cm as st:
@@ -179,6 +180,7 @@ def main():
                 if isinstance(data.get(col), list) and len(data.get(col)) > 0
             }
             st.metrics.update({"total_entities": entity_count, "collections": col_counts})
+            st.outputs.append(target_file)
 
     if all_errors:
         print(f"INVALID: {len(all_errors)} problem(s)")
