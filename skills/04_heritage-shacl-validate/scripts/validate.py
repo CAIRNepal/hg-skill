@@ -22,6 +22,7 @@ try:
     from run_workspace import RunWorkspace
 except ImportError:
     RunWorkspace = None
+from run_workspace import atomic_write_json
 
 SH = Namespace("http://www.w3.org/ns/shacl#")
 HG_NS = "https://cair-nepal.org/heritagegraph/"
@@ -140,8 +141,7 @@ def main():
     }
     if report_path:
         report_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(report_path, "w", encoding="utf-8") as fh:
-            json.dump(summary, fh, indent=2, ensure_ascii=False)
+        atomic_write_json(report_path, summary)
 
     if ws:
         ws.record_stage_finish(

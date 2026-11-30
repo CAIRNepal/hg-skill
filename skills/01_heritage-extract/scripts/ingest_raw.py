@@ -29,6 +29,7 @@ try:
     from run_workspace import RunWorkspace
 except ImportError:
     RunWorkspace = None
+from run_workspace import atomic_write_text
 
 
 def _extract_all_text(rec: dict) -> str:
@@ -188,7 +189,7 @@ def main():
 
     if target_out:
         target_out.parent.mkdir(parents=True, exist_ok=True)
-        target_out.write_text(serialized, encoding="utf-8")
+        atomic_write_text(target_out, serialized)
         if ws:
             ws.record_evidence_and_rights(payload["items"], stage_idx=0)
             ws.record_stage_finish(0, "ingest", status="success", metrics=summ)
