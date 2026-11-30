@@ -117,7 +117,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             print(f"Mirror snapshot verification failed: {exc}", file=sys.stderr)
             return 1
 
-    rc = run_pipeline(
+    rc, run_path = run_pipeline(
         input_path=args.input,
         run_dir=args.run_dir,
         ontology=args.ontology,
@@ -128,24 +128,8 @@ def cmd_run(args: argparse.Namespace) -> int:
     if rc != 0:
         return rc
 
-    # Determine run workspace directory
-    run_path = None
-    if args.run_dir:
-        run_path = Path(args.run_dir)
-    elif args.input:
-        p = Path(args.input)
-        run_path = p if p.is_dir() else None
-
-    if not run_path:
-        # Find latest run in runs/
-        runs_root = REPO_ROOT / "runs"
-        if runs_root.exists():
-            all_runs = sorted([d for d in runs_root.iterdir() if d.is_dir()], key=lambda d: d.stat().st_mtime, reverse=True)
-            if all_runs:
-                run_path = all_runs[0]
-
     # Run Stage 5 (diff) if mirror is available
-    if run_path and mirror_path:
+    if mirror_path:
         diff_script = SKILLS_DIR / "05_heritage-diff" / "scripts" / "diff_graph.py"
         if str(diff_script.parent) not in sys.path:
             sys.path.insert(0, str(diff_script.parent))
@@ -159,16 +143,15 @@ def cmd_run(args: argparse.Namespace) -> int:
             print("Stage 05 Diff Gate failed: duplicate entities detected.", file=sys.stderr)
             return diff_rc
 
-    # Run Stage 6 (bundle) if run_path exists
-    if run_path:
-        bundle_script = SKILLS_DIR / "06_heritage-contribute" / "scripts" / "package_bundle.py"
-        if str(bundle_script.parent) not in sys.path:
-            sys.path.insert(0, str(bundle_script.parent))
-        from package_bundle import main as bundle_main
+    # Run Stage 6 (bundle) on the same run directory
+    bundle_script = SKILLS_DIR / "06_heritage-contribute" / "scripts" / "package_bundle.py"
+    if str(bundle_script.parent) not in sys.path:
+        sys.path.insert(0, str(bundle_script.parent))
+    from package_bundle import main as bundle_main
 
-        bundle_rc = bundle_main([str(run_path)])
-        if bundle_rc != 0:
-            return bundle_rc
+    bundle_rc = bundle_main([str(run_path)])
+    if bundle_rc != 0:
+        return bundle_rc
 
     return 0
 
