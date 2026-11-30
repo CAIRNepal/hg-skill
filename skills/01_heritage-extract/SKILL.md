@@ -4,6 +4,8 @@ description: >-
   Extract structured records from raw cultural-heritage material into schema-validated JSON.
   Stage 1 of the heritage-to-rdf pipeline, capturing objects, structures, living heritage, and provenance.
 disable-model-invocation: true
+metadata:
+  internal: true
 ---
 
 # Heritage Extraction (Stage 1)

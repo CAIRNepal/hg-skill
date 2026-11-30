@@ -4,6 +4,8 @@ description: >-
   Validate generated RDF graphs against CIDOC-CRM SHACL shapes using pySHACL.
   Final quality gate (stage 4) ensuring semantic and structural integrity before delivery.
 disable-model-invocation: true
+metadata:
+  internal: true
 ---
 
 # Heritage SHACL Validation (Stage 4)

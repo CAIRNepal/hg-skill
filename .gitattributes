@@ -1,2 +1,3 @@
 tests/golden/* text eol=lf
 tests/fixtures/*.ttl text eol=lf
+skills/heritagegraph-contribute/VERSION text eol=lf

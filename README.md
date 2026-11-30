@@ -13,7 +13,8 @@ You give it a document. It gives you a Turtle graph that conforms to the Heritag
 
 ## Contents
 
-- [Quick start](#quick-start)
+- [Installation](#installation)
+- [Quick start (development install)](#quick-start-development-install)
 - [How it works](#how-it-works)
 - [The `hg` command](#the-hg-command)
 - [Run workspace](#run-workspace)
@@ -26,7 +27,65 @@ You give it a document. It gives you a Turtle graph that conforms to the Heritag
 
 ---
 
-## Quick start
+## Installation
+
+Install the contributor skill into your AI coding agent with the [skills CLI](https://github.com/vercel-labs/skills). You do not need to clone anything by hand.
+
+```bash
+npx skills add CAIRNepal/hg-skill
+```
+
+This installs one skill, [`heritagegraph-contribute`](skills/heritagegraph-contribute/SKILL.md). The pipeline stage skills are internal and are not listed. On first use the skill runs its [bootstrap script](skills/heritagegraph-contribute/scripts/bootstrap.py), which clones this repository to `~/.heritagegraph/hg-skill` at the version in the skill's `VERSION` file and runs `pip install -e .` into a virtual environment beside it (`~/.heritagegraph/hg-skill-venv`), so `hg` and the stage scripts are available. Re-running it reuses the clone.
+
+**Prerequisites:** Node.js 22.20 or later (for `npx`), git, and Python 3.10+ with pip.
+
+### Per agent
+
+Pass the agent id with `-a`. Add `-y` to skip prompts.
+
+| Agent | Command | Project install path | `-g` (global) path |
+|---|---|---|---|
+| Claude Code | `npx skills add CAIRNepal/hg-skill -a claude-code` | `.claude/skills/` | `~/.claude/skills/` |
+| Gemini CLI | `npx skills add CAIRNepal/hg-skill -a gemini-cli` | `.agents/skills/` | `~/.agents/skills/` |
+| Codex | `npx skills add CAIRNepal/hg-skill -a codex` | `.agents/skills/` | `~/.agents/skills/` |
+
+The CLI's own docs list `~/.gemini/skills/` for global Gemini CLI installs, but the current release installs to `~/.agents/skills/`. Check the path the CLI prints. Gemini CLI and Codex share `.agents/skills/`, so installing for one makes the skill visible to the other. Without `-a`, the CLI detects your agents or prompts.
+
+### Selection flags
+
+| Flag | Effect |
+|---|---|
+| `-a`, `--agent <ids>` | Choose agents (`claude-code`, `gemini-cli`, `codex`, ...) |
+| `-s`, `--skill <names>` | Choose skills by name (here only `heritagegraph-contribute`) |
+| `-g`, `--global` | Install for your user account instead of the current project |
+| `-l`, `--list` | List the skills in the source without installing |
+| `-y`, `--yes` | Non-interactive: skip all prompts |
+| `--copy` | Copy files into each agent folder instead of symlinking |
+| `--all` | All skills, all agents, no prompts |
+
+Example, non-interactive and global: `npx skills add CAIRNepal/hg-skill -a claude-code -g -y`.
+
+### Versions and updates
+
+The default install tracks `main`. To pin a release tag, append `@tag`:
+
+```bash
+npx skills add CAIRNepal/hg-skill@v1.0.0 -a claude-code
+```
+
+The skill's `VERSION` file is set to the same tag, so the bootstrap clones matching tooling. To update, run `npx skills update` (add `-g` or `-p` for one scope) and `npx skills check` to see whether updates exist.
+
+**Cutting a release (maintainers).** Run `python scripts/release.py vX.Y.Z`, then `git push origin vX.Y.Z`. The script builds a release commit with `VERSION` set to the tag on top of your current commit and tags it, without moving your branch, so `main` keeps `VERSION=main` and installs from `main` keep tracking `main`. The tag push triggers the release workflow.
+
+### Telemetry
+
+The skills CLI sends anonymous install telemetry to skills.sh. Opt out with `DISABLE_TELEMETRY=1` or `DO_NOT_TRACK=1` in the environment.
+
+---
+
+## Quick start (development install)
+
+This is for working on the repository itself. To use the skill, see [Installation](#installation).
 
 Requires **Python 3.10+** (CI runs on 3.11, on Linux and Windows).
 

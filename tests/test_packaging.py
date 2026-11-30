@@ -109,3 +109,70 @@ def test_hg_run_rejects_missing_mirror_up_front(tmp_path, capsys):
     assert rc == 1
     assert "Mirror snapshot not found" in capsys.readouterr().err
     assert not (tmp_path / "run").exists()
+
+
+def test_version_marker_is_forced_to_lf():
+    attrs = (Path(__file__).resolve().parents[1] / ".gitattributes").read_text(encoding="utf-8")
+    assert "skills/heritagegraph-contribute/VERSION text eol=lf" in attrs.splitlines()
+
+
+def _workflow(name):
+    import yaml
+
+    path = Path(__file__).resolve().parents[1] / ".github" / "workflows" / name
+    doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+    doc["on"] = doc.pop(True, doc.get("on"))  # YAML 1.1 parses a bare `on` as True
+    return doc
+
+
+def test_validation_workflow_covers_both_oses_and_all_three_checks():
+    wf = _workflow("validate-skills.yml")
+    assert {"push", "pull_request"} <= set(wf["on"])
+    job = wf["jobs"]["validate"]
+    assert set(job["strategy"]["matrix"]["os"]) == {"ubuntu-latest", "windows-latest"}
+    text = str(job["steps"])
+    assert "lint_skills.py" in text and "assert_listed_skills.py" in text
+    assert "bootstrap.py" in text and "hg.cli doctor --no-network" in text and "HG_SKILL_REPO" in text
+    import re
+
+    assert re.search(r"npx --yes skills@\d+\.\d+\.\d+ add", text), "skills CLI must be pinned to an exact version"
+
+
+def test_release_workflow_checks_marker_and_creates_release():
+    wf = _workflow("release.yml")
+    assert wf["on"]["push"]["tags"] == ["v*"]
+    job = wf["jobs"]["release"]
+    assert job["permissions"] == {"contents": "write"}
+    text = str(job["steps"])
+    assert "heritagegraph-contribute/VERSION" in text
+    assert "gh release create" in text and "--generate-notes" in text
+    assert "--prerelease" in text and "*-*" in text  # tags with a suffix are prereleases
+    steps = [str(st) for st in job["steps"]]
+    lint = next(i for i, st in enumerate(steps) if "lint_skills.py" in st)
+    publish = next(i for i, st in enumerate(steps) if "gh release create" in st)
+    assert lint < publish  # lint before publishing
+
+
+def _readme_installation():
+    text = (REPO_ROOT / "README.md").read_text(encoding="utf-8")
+    return text, text.split("## Installation")[1].split("\n## ")[0]
+
+
+def test_readme_installation_documents_command_agents_and_pin():
+    _, section = _readme_installation()
+    assert "npx skills add CAIRNepal/hg-skill" in section
+    for agent in ("claude-code", "gemini-cli", "codex"):
+        assert f"-a {agent}" in section
+    assert "CAIRNepal/hg-skill@v" in section
+    for token in ("--global", "--list", "--yes", "--copy", "--skill", "22.20", "DISABLE_TELEMETRY", "DO_NOT_TRACK"):
+        assert token in section
+
+
+def test_readme_relative_links_resolve():
+    import re
+
+    text, _ = _readme_installation()
+    for target in re.findall(r"\]\(([^)#\s]+)(?:#[^)]*)?\)", text):
+        if "://" in target or target.startswith("mailto:"):
+            continue
+        assert (REPO_ROOT / target).exists(), target

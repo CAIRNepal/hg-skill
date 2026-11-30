@@ -5,6 +5,8 @@ description: >-
   using a declarative YAML mapping generated from the LinkML schema. Stage 3 of the
   heritage-to-rdf pipeline. A CIDOC-CRM mapping remains available as an alternate.
 disable-model-invocation: true
+metadata:
+  internal: true
 ---
 
 # Heritage RDF Mapper (Stage 3)
