@@ -150,6 +150,10 @@ def main():
     ap.add_argument("input_file", help="Path to raw input file (.pdf, .csv, .tsv, .xlsx, .json)")
     ap.add_argument("--out", default=None, help="Path to write preprocessed JSON payload")
     ap.add_argument("--run-dir", default=None, help="Path to pipeline run directory (auto-created if omitted and --out not set)")
+    ap.add_argument("--force", action="store_true",
+                    help="Re-initialise an existing run directory; its manifest is archived under archive/")
+    ap.add_argument("--use-existing", action="store_true",
+                    help="Ingest into an already-initialised run directory (used by the orchestrator)")
     ap.add_argument("--chunk-size", type=int, default=800, help="Max words per chunk for PDF files")
     args = ap.parse_args()
 
@@ -157,7 +161,14 @@ def main():
     ws = None
     target_out = None
     if args.run_dir or (not args.out and RunWorkspace is not None):
-        ws = RunWorkspace.init(args.input_file, run_dir=args.run_dir)
+        try:
+            if args.use_existing and args.run_dir:
+                ws = RunWorkspace.find(args.run_dir)
+            else:
+                ws = RunWorkspace.init(args.input_file, run_dir=args.run_dir, force=args.force)
+        except FileExistsError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return 1
         target_out = ws.artifact_path(0)
     elif args.out:
         target_out = Path(args.out)
