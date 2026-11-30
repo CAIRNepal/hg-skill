@@ -16,16 +16,25 @@ Activate this skill when:
 
 ## Quick Workflow
 
-1. **Check Readiness & Sync (Pre-flight)**:
+0. **Bootstrap (always first)**: this skill ships only its own folder; the `hg` CLI, schemas and stage skills live in the HeritageGraph repository. Run the bootstrap from this skill's folder (use `python3` if `python` is not on PATH):
    ```bash
-   python -m hg.cli doctor
-   python -m hg.cli sync
+   python scripts/bootstrap.py
+   ```
+   It clones `CAIRNepal/hg-skill` at the ref named in this skill's `VERSION` file (`main` by default, a release tag in tagged releases) into `~/.heritagegraph/hg-skill`, then runs `pip install -e .`. Re-running is safe: an existing clone is reused and moved to the `VERSION` ref. It prints the clone path on its last line and fails with a clear message if git, Python (3.10+) or pip is missing.
+   Overrides: `--repo` / `HG_SKILL_REPO`, `--dest` / `HG_SKILL_DIR`, `--ref` / `HG_SKILL_REF`.
+
+   From here on, run every `hg` command from the clone (`cd ~/.heritagegraph/hg-skill`, or the `--dest` you chose), and read the stage skills there: `skills/00_heritage-to-rdf/SKILL.md` through `skills/04_heritage-shacl-validate/SKILL.md`. They are not installed alongside this skill. If `hg` is not on PATH, use `python -m hg.cli` instead.
+
+1. **Check Readiness & Sync (Pre-flight)**, from the clone:
+   ```bash
+   hg doctor
+   hg sync
    ```
    Ensures schemas, SHACL shapes, and the published knowledge graph snapshot are cached locally.
 
-2. **Run Transformation Pipeline (Stages 01–06)**:
+2. **Run Transformation Pipeline (Stages 01–06)**, from the clone:
    ```bash
-   python -m hg.cli run <input_document> --interactive
+   hg run <input_document> --interactive
    ```
    Orchestrates:
    - **01 Extract**: Ingests document, extracts entities with evidence spans (page/line/cell), scans Living Heritage (Guthi, styles, Nepal Sambat eras).
