@@ -271,13 +271,22 @@ def main(argv: Optional[list] = None) -> int:
         try:
             with open(manifest_p, encoding="utf-8") as f:
                 m = json.load(f)
-            source_path = m.get("source_path", m.get("source", "unknown"))
+            src = m.get("source")
+            if isinstance(src, dict):
+                source_path = src.get("file_path") or "unknown"
+            else:
+                source_path = m.get("source_path") or src or "unknown"
         except Exception:
             pass
 
     run_id = args.run_id or run_path.name
 
     bundle_path = Path(args.out) if args.out else run_path / "06_contribution_bundle"
+
+    ws = None
+    if RunWorkspace and manifest_p.exists():
+        ws = RunWorkspace(run_path)
+        ws.record_stage_start(6, "bundle", {"bundle_dir": str(bundle_path)})
 
     try:
         meta = package_bundle(
@@ -288,7 +297,11 @@ def main(argv: Optional[list] = None) -> int:
         )
     except Exception as exc:
         print(f"Error packaging bundle: {exc}", file=sys.stderr)
+        if ws:
+            ws.record_stage_finish(6, "bundle", status="failed", error=str(exc))
         return 1
+    if ws:
+        ws.record_stage_finish(6, "bundle", status="success", metrics={"files": len(meta["checksums"])})
 
     print(f"Contribution bundle packaged: {bundle_path}")
     print(f"  Named graph : {meta['named_graph']}")
