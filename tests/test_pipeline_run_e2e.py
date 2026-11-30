@@ -45,8 +45,9 @@ def test_run_pipeline_from_extracted(temp_run_env):
     ws.artifact_path(1).write_text(json.dumps(extracted_data), encoding="utf-8")
 
     # Run pipeline on the run directory
-    rc = run_pipeline(run_dir=run_dir, ontology="cidoc-crm")
+    rc, rd = run_pipeline(run_dir=run_dir, ontology="cidoc-crm")
     assert rc == 0
+    assert rd == ws.run_dir
 
     # Verify artifacts exist: 02_resolved.json, 03_graph.ttl, 04_shacl_report.json
     assert ws.artifact_path(1).exists()
@@ -79,8 +80,9 @@ def test_run_pipeline_defaults_to_native_heritagegraph(temp_run_env):
     }
     ws.artifact_path(1).write_text(json.dumps(container), encoding="utf-8")
 
-    rc = run_pipeline(run_dir=run_dir)  # no ontology argument: heritagegraph is the default
+    rc, rd = run_pipeline(run_dir=run_dir)  # no ontology argument: heritagegraph is the default
     assert rc == 0
+    assert rd == ws.run_dir
 
     from rdflib import Graph, Namespace, RDF
     hg = Namespace("https://cair-nepal.org/heritagegraph/")

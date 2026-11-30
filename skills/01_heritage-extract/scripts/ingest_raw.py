@@ -9,6 +9,8 @@ Usage:
   python ingest_raw.py <input-file> [--out preprocessed.json] [--chunk-size 800]
 """
 import argparse
+from contextlib import nullcontext
+from types import SimpleNamespace
 import json
 import sys
 from pathlib import Path
@@ -25,10 +27,8 @@ from ingest_tabular import ingest_csv, ingest_excel, ingest_json
 from ingest_pdf import ingest_pdf
 from recognize_heritage import scan_text_for_heritage_entities
 
-try:
-    from run_workspace import RunWorkspace
-except ImportError:
-    RunWorkspace = None
+# run_workspace lives in skills/common, which is put on sys.path above; it is required.
+from run_workspace import RunWorkspace, atomic_write_text
 
 
 def _extract_all_text(rec: dict) -> str:
@@ -147,6 +147,10 @@ def main():
     ap.add_argument("input_file", help="Path to raw input file (.pdf, .csv, .tsv, .xlsx, .json)")
     ap.add_argument("--out", default=None, help="Path to write preprocessed JSON payload")
     ap.add_argument("--run-dir", default=None, help="Path to pipeline run directory (auto-created if omitted and --out not set)")
+    ap.add_argument("--force", action="store_true",
+                    help="Re-initialise an existing run directory; its manifest is archived under archive/")
+    ap.add_argument("--use-existing", action="store_true",
+                    help="Ingest into an already-initialised run directory (used by the orchestrator)")
     ap.add_argument("--chunk-size", type=int, default=800, help="Max words per chunk for PDF files")
     args = ap.parse_args()
 
@@ -154,44 +158,54 @@ def main():
     ws = None
     target_out = None
     if args.run_dir or (not args.out and RunWorkspace is not None):
-        ws = RunWorkspace.init(args.input_file, run_dir=args.run_dir)
+        try:
+            if args.use_existing and args.run_dir:
+                ws = RunWorkspace.find(args.run_dir)
+            else:
+                ws = RunWorkspace.init(args.input_file, run_dir=args.run_dir, force=args.force)
+        except FileExistsError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            return 1
         target_out = ws.artifact_path(0)
     elif args.out:
         target_out = Path(args.out)
 
-    if ws:
-        ws.record_stage_start(0, "ingest", {"command": "ingest_raw.py", "input_file": str(args.input_file)})
-
+    stage_cm = (
+        ws.stage(0, "ingest", {"command": "ingest_raw.py", "input_file": str(args.input_file)})
+        if ws else nullcontext(SimpleNamespace(metrics={}, outputs=[]))
+    )
     try:
-        payload = process_raw_file(Path(args.input_file), max_words_per_chunk=args.chunk_size)
+        with stage_cm as st:
+            payload = process_raw_file(Path(args.input_file), max_words_per_chunk=args.chunk_size)
+            meta = payload["metadata"]
+            summ = payload["summary"]
+
+            summary_msg = (
+                f"Ingested '{meta['source_file']}' ({meta['format']}): {summ['total_items']} item(s)/chunk(s)\n"
+            )
+            if meta.get("diagnostic_warning"):
+                summary_msg += f"WARNING: {meta['diagnostic_warning']}\n"
+            summary_msg += (
+                f"Living heritage candidate tags: {summ['discovered_guthis']} Guthi(s), "
+                f"{summ['discovered_architectural_styles']} style(s), {summ['discovered_calendar_dates']} date(s), "
+                f"{summ['discovered_eras']} era(s), {summ['discovered_traditions']} tradition(s)."
+            )
+
+            serialized = json.dumps(payload, indent=2, ensure_ascii=False)
+
+            if target_out:
+                target_out.parent.mkdir(parents=True, exist_ok=True)
+                atomic_write_text(target_out, serialized)
+                if ws:
+                    ws.record_evidence_and_rights(payload["items"], stage_idx=0)
+                    st.metrics.update(summ)
+                    st.outputs.append(target_out)
     except Exception as e:
-        if ws:
-            ws.record_stage_finish(0, "ingest", status="failed", error=str(e))
         print(f"Error: {e}", file=sys.stderr)
         return 1
 
-    meta = payload["metadata"]
-    summ = payload["summary"]
-
-    summary_msg = (
-        f"Ingested '{meta['source_file']}' ({meta['format']}): {summ['total_items']} item(s)/chunk(s)\n"
-    )
-    if meta.get("diagnostic_warning"):
-        summary_msg += f"WARNING: {meta['diagnostic_warning']}\n"
-    summary_msg += (
-        f"Living heritage candidate tags: {summ['discovered_guthis']} Guthi(s), "
-        f"{summ['discovered_architectural_styles']} style(s), {summ['discovered_calendar_dates']} date(s), "
-        f"{summ['discovered_eras']} era(s), {summ['discovered_traditions']} tradition(s)."
-    )
-
-    serialized = json.dumps(payload, indent=2, ensure_ascii=False)
-
     if target_out:
-        target_out.parent.mkdir(parents=True, exist_ok=True)
-        target_out.write_text(serialized, encoding="utf-8")
         if ws:
-            ws.record_evidence_and_rights(payload["items"], stage_idx=0)
-            ws.record_stage_finish(0, "ingest", status="success", metrics=summ)
             print(f"Pipeline run directory: {ws.run_dir}")
         print(summary_msg)
         print(f"Output saved to: {target_out}")

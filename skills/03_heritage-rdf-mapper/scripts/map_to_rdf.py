@@ -10,6 +10,8 @@ Prints a JSON report (records, triples, entity counts, unmapped fields).
 With --strict, exits 1 if any non-empty record field is not covered by a rule.
 """
 import argparse
+from contextlib import nullcontext
+from types import SimpleNamespace
 import json
 import re
 import sys
@@ -26,10 +28,8 @@ COMMON_DIR = REPO_ROOT / "skills" / "common"
 if str(COMMON_DIR) not in sys.path:
     sys.path.insert(0, str(COMMON_DIR))
 
-try:
-    from run_workspace import RunWorkspace
-except ImportError:
-    RunWorkspace = None
+# run_workspace lives in skills/common, which is put on sys.path above; it is required.
+from run_workspace import RunWorkspace, atomic_write, compute_sha256
 
 BUILTIN_PREFIXES = {
     "rdf": str(RDF), "rdfs": str(RDFS), "xsd": str(XSD), "skos": str(SKOS), "dcterms": str(DCTERMS),
@@ -371,6 +371,16 @@ def main():
             p2 = ws.artifact_path(2)
             p1 = ws.artifact_path(1)
             resolved_path = p2 if p2.exists() else p1
+            if p2.exists() and p1.exists():
+                # Ignore 02 only when a recorded stage-2 input hash differs from the current 01.
+                # With nothing recorded (hand-curated, failed or unrecorded stage 2) trust the file.
+                recorded = ws.recorded_input_sha(2, p1.name)
+                if recorded is None:
+                    print(f"Note: no recorded provenance for {p2.name}; using it as-is.", file=sys.stderr)
+                elif recorded != compute_sha256(p1):
+                    print(f"Warning: ignoring stale {p2.name} (not built from the current {p1.name}); "
+                          f"mapping {p1.name} directly.", file=sys.stderr)
+                    resolved_path = p1
             out_path = ws.artifact_path(3)
         else:
             p2 = run_path / "02_resolved.json"
@@ -399,45 +409,49 @@ def main():
         print(f"Error: Input file not found: {resolved_path}", file=sys.stderr)
         return 1
 
-    if ws:
-        ws.record_stage_start(3, "map", {"mapping": str(mapping_path), "base": args.base, "input": str(resolved_path)})
+    stage_cm = (
+        ws.stage(3, "map", {"mapping": str(mapping_path), "base": args.base, "input": str(resolved_path)},
+                 inputs=[resolved_path])
+        if ws else nullcontext(SimpleNamespace(metrics={}, outputs=[], status="success", error=None))
+    )
+    with stage_cm as st:
 
-    data = json.load(open(resolved_path, encoding="utf-8"))
-    mapping = yaml.safe_load(open(mapping_path, encoding="utf-8"))
-    language = (data.get("source") or {}).get("language")
-    mapper = Mapper(mapping, args.base, language)
-    if "container" in mapping:
-        records = mapper.map_container(data)
-        unmapped = mapper.container_unmapped(data)
-    else:
-        records = data.get("records")
-        if records is None:
-            records = []
-            for col in [
-                "structures", "human_made_objects", "iconographic_objects",
-                "places", "guthis", "festivals", "ritual_events"
-            ]:
-                items = data.get(col, [])
-                if isinstance(items, list):
-                    records.extend(items)
-        for rec in records:
-            if isinstance(rec, dict) and "id" in rec:
-                mapper.map_record(rec)
-        unmapped = mapper.unmapped(records)
+        data = json.load(open(resolved_path, encoding="utf-8"))
+        mapping = yaml.safe_load(open(mapping_path, encoding="utf-8"))
+        language = (data.get("source") or {}).get("language")
+        mapper = Mapper(mapping, args.base, language)
+        if "container" in mapping:
+            records = mapper.map_container(data)
+            unmapped = mapper.container_unmapped(data)
+        else:
+            records = data.get("records")
+            if records is None:
+                records = []
+                for col in [
+                    "structures", "human_made_objects", "iconographic_objects",
+                    "places", "guthis", "festivals", "ritual_events"
+                ]:
+                    items = data.get(col, [])
+                    if isinstance(items, list):
+                        records.extend(items)
+            for rec in records:
+                if isinstance(rec, dict) and "id" in rec:
+                    mapper.map_record(rec)
+            unmapped = mapper.unmapped(records)
 
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    mapper.g.serialize(destination=str(out_path), format="turtle")
-    report = {
-        "mapping": mapping.get("name"),
-        "schema_version": (mapping.get("generated_from") or {}).get("schema_version"),
-        "records": len(records),
-        "triples": len(mapper.g),
-        "entities": mapper.counts,
-        "unmapped_fields": unmapped,
-        "out": str(out_path)
-    }
-    if ws:
-        ws.record_stage_finish(3, "map", status="success", metrics=report)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write(out_path, lambda f: mapper.g.serialize(destination=f, format="turtle"), binary=True)
+        report = {
+            "mapping": mapping.get("name"),
+            "schema_version": (mapping.get("generated_from") or {}).get("schema_version"),
+            "records": len(records),
+            "triples": len(mapper.g),
+            "entities": mapper.counts,
+            "unmapped_fields": unmapped,
+            "out": str(out_path)
+        }
+        st.metrics.update(report)
+        st.outputs.append(out_path)
 
     print(json.dumps(report, indent=2))
     return 1 if (args.strict and unmapped) else 0

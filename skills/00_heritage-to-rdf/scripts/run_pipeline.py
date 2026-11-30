@@ -13,7 +13,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
-from typing import Optional, Union
+from typing import Optional, Tuple, Union
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SKILLS_DIR = Path(__file__).resolve().parents[1].parent
@@ -24,7 +24,7 @@ for d in (COMMON_DIR,):
         sys.path.insert(0, str(d))
 
 try:
-    from run_workspace import RunWorkspace
+    from run_workspace import RunWorkspace, compute_sha256
 except ImportError:
     RunWorkspace = None
 
@@ -37,9 +37,30 @@ def find_skill_dir(base_name: str) -> Path:
     return SKILLS_DIR / base_name
 
 
-def run_subcommand(cmd):
+def run_subcommand(cmd, ws=None):
     print("$", " ".join(map(str, cmd)))
-    return subprocess.run([str(c) for c in cmd]).returncode
+    rc = subprocess.run([str(c) for c in cmd]).returncode
+    if rc != 0 and ws is not None:
+        # A stage that died without recording its outcome must not stay in_progress.
+        ws.close_open_stages(f"stage process exited with code {rc}")
+    return rc
+
+
+def stale_extraction(ws) -> Optional[str]:
+    """Return the changed upstream file name if 01 is stale relative to it, else None.
+
+    01 is stale when its last validated attempt recorded a different hash for an upstream
+    input (e.g. 00_preprocessed.json) and 01 itself has not been re-authored since.
+    """
+    att = ws.last_success_attempt(1)
+    changed = ws.changed_inputs(1)
+    if not att or not changed:
+        return None
+    p1 = ws.artifact_path(1)
+    recorded_out = {o["path"]: o.get("sha256") for o in att.get("outputs", [])}
+    if recorded_out.get(p1.name) == compute_sha256(p1):
+        return changed[0]
+    return None
 
 
 def run_pipeline(
@@ -49,13 +70,20 @@ def run_pipeline(
     base_uri: str = "https://cair-nepal.org/heritagegraph/",
     shapes: Optional[Union[str, Path]] = None,
     interactive: bool = False,
-) -> int:
-    """Run pipeline stages sequentially inside an isolated RunWorkspace."""
+    force: bool = False,
+) -> Tuple[int, Path]:
+    """Run pipeline stages sequentially inside an isolated RunWorkspace.
+
+    Returns (rc, run_dir) so callers act on exactly the run that was created or given.
+    """
     ws = None
     inp = Path(input_path) if input_path else None
 
     if run_dir:
-        ws = RunWorkspace(run_dir)
+        if inp and inp.is_file() and (force or not (Path(run_dir) / "manifest.json").exists()):
+            ws = RunWorkspace.init(inp, run_dir=run_dir, force=force)
+        else:
+            ws = RunWorkspace(run_dir)
     elif inp and inp.is_dir():
         ws = RunWorkspace(inp)
     elif inp and inp.is_file():
@@ -72,39 +100,59 @@ def run_pipeline(
     validator_dir = find_skill_dir("heritage-shacl-validate")
 
     # Stage 0: Ingestion if raw file exists and 00_preprocessed.json missing
-    if inp and inp.is_file() and inp.suffix.lower() in (".pdf", ".csv", ".tsv", ".xlsx", ".json") and not ws.artifact_path(0).exists():
+    if inp and inp.is_file() and inp.suffix.lower() in (".pdf", ".csv", ".tsv", ".xlsx", ".json") and (force or not ws.artifact_path(0).exists()):
         rc = run_subcommand([
             sys.executable, extract_dir / "scripts" / "ingest_raw.py",
-            str(inp), "--run-dir", str(ws.run_dir)
-        ])
+            str(inp), "--run-dir", str(ws.run_dir), "--use-existing"
+        ], ws)
         if rc != 0:
             ws.finalize(status="failed", summary={"failed_stage": "stage_00_ingest"})
-            return rc
+            return rc, ws.run_dir
+
+    # Stage 1 is LLM-authored and cannot be produced by this orchestrator.
+    if not ws.artifact_path(1).exists() and not ws.artifact_path(2).exists():
+        print(
+            f"Stage 1 extraction required: {ws.artifact_path(1).name} not found in {ws.run_dir}. "
+            "Author it with the heritage-extract skill, then rerun.",
+            file=sys.stderr,
+        )
+        ws.finalize(status="failed", summary={"failed_stage": "stage_01_extract"})
+        return 1, ws.run_dir
 
     # Stage 1: Validate extraction if 01_extracted.json exists
     p1 = ws.artifact_path(1)
     if p1.exists():
+        stale = stale_extraction(ws)
+        if stale:
+            print(
+                f"Stale artifact: {p1.name} was extracted from an earlier {stale}, which has since changed. "
+                f"Stage 1 is LLM-authored and cannot be regenerated here; re-author {p1.name} "
+                f"with the heritage-extract skill, then rerun.",
+                file=sys.stderr,
+            )
+            ws.finalize(status="failed", summary={"failed_stage": "stage_01_extract"})
+            return 1, ws.run_dir
         rc = run_subcommand([
             sys.executable, extract_dir / "scripts" / "validate_extraction.py",
             "--run-dir", str(ws.run_dir)
-        ])
+        ], ws)
         if rc != 0:
             ws.finalize(status="failed", summary={"failed_stage": "stage_01_extract"})
-            return rc
+            return rc, ws.run_dir
 
     # Stage 2: Entity resolution if 01_extracted.json exists and (02_resolved.json missing or interactive review requested)
     p2 = ws.artifact_path(2)
-    if p1.exists() and (not p2.exists() or interactive):
+    if p1.exists() and (not p2.exists() or interactive or bool(ws.changed_inputs(2))):
         resolve_cmd = [
             sys.executable, resolve_dir / "scripts" / "resolve_entities.py",
             "--run-dir", str(ws.run_dir), "--base", base_uri
         ]
         if interactive:
             resolve_cmd.append("--interactive")
-        rc = run_subcommand(resolve_cmd)
+        rc = run_subcommand(resolve_cmd, ws)
         if rc != 0:
             ws.finalize(status="failed", summary={"failed_stage": "stage_02_resolve"})
-            return rc
+            return rc, ws.run_dir
 
     # Stage 3: Map to RDF
     mapping_file = mapper_dir / f"assets/mappings/{ontology}.yaml"
@@ -113,10 +161,10 @@ def run_pipeline(
         "--run-dir", str(ws.run_dir),
         "--mapping", str(mapping_file),
         "--base", base_uri,
-    ])
+    ], ws)
     if rc != 0:
         ws.finalize(status="failed", summary={"failed_stage": "stage_03_map"})
-        return rc
+        return rc, ws.run_dir
 
     # Stage 4: SHACL Validation
     shapes_path = Path(shapes) if shapes else validator_dir / "assets" / "shapes" / "HeritageGraph.shacl.ttl"
@@ -132,7 +180,13 @@ def run_pipeline(
     ]
     if ontology != "heritagegraph":
         validate_cmd.append("--allow-crm-only")  # alternate mappings emit no heritageGraph: instances
-    rc = run_subcommand(validate_cmd)
+    rc = run_subcommand(validate_cmd, ws)
+
+    ws.record_provenance(
+        mapping=mapping_file,
+        shapes=shapes_path,
+        gazetteers_dir=find_skill_dir("heritage-entity-resolution") / "assets" / "gazetteers",
+    )
 
     # Finalize workspace manifest
     p4 = ws.artifact_path(4)
@@ -145,6 +199,11 @@ def run_pipeline(
         except Exception:
             pass
 
+    # Validator contract: rc 0 = conforms, rc 1 = violations found, rc >= 2 = validator crashed.
+    if rc >= 2:
+        ws.finalize(status="failed", summary={"failed_stage": "stage_04_validate"})
+        return rc, ws.run_dir
+
     ws.finalize(
         status="completed" if rc == 0 else "violations",
         summary={
@@ -153,7 +212,7 @@ def run_pipeline(
             "ontology": ontology
         }
     )
-    return rc
+    return rc, ws.run_dir
 
 
 def main():
@@ -165,16 +224,20 @@ def main():
     ap.add_argument("--base", default="https://cair-nepal.org/heritagegraph/", help="Base URI for local minting")
     ap.add_argument("--shapes", default=None, help="Path to SHACL shapes file")
     ap.add_argument("--interactive", "-i", action="store_true", help="Launch interactive human review in Stage 2")
+    ap.add_argument("--force", action="store_true",
+                    help="Re-initialise an existing run directory (previous manifest is archived)")
     args = ap.parse_args()
 
-    return run_pipeline(
+    rc, _ = run_pipeline(
         input_path=args.input,
         run_dir=args.run_dir,
         ontology=args.ontology,
         base_uri=args.base,
         shapes=args.shapes,
         interactive=args.interactive,
+        force=args.force,
     )
+    return rc
 
 
 if __name__ == "__main__":
