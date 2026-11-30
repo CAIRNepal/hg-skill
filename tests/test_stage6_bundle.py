@@ -172,3 +172,19 @@ def test_bundle_cli(run_dir, tmp_path):
     assert (bundle_dir / "bundle.json").exists()
     assert (bundle_dir / "contribution-graph.nq").exists()
 
+
+
+def test_bundled_manifest_does_not_show_open_stage_6(run_dir, tmp_path):
+    import hashlib
+
+    from run_workspace import RunWorkspace
+
+    RunWorkspace.init("survey.pdf", run_dir=run_dir, force=True)
+    bundle_dir = tmp_path / "b"
+    assert bundle_main([str(run_dir), "--out", str(bundle_dir)]) == 0
+    shipped = json.loads((bundle_dir / "manifest.json").read_text(encoding="utf-8"))
+    stage = shipped["stages"]["stage_06_bundle"]
+    assert stage["status"] == "success"
+    assert all(a["status"] != "in_progress" for a in stage["attempts"])
+    meta = json.loads((bundle_dir / "bundle.json").read_text(encoding="utf-8"))
+    assert meta["checksums"]["manifest.json"] == hashlib.sha256((bundle_dir / "manifest.json").read_bytes()).hexdigest()

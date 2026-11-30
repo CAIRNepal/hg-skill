@@ -97,6 +97,29 @@ def build_prov_activity(
     return g
 
 
+def _close_open_bundle_stage(manifest_copy: Path) -> None:
+    """The run manifest is copied while stage 6 is still open; mark that stage done in the copy.
+
+    The copy is only taken after the bundle contents are built, so recording it as finished
+    is accurate. The run's own manifest.json is finalised separately by the caller.
+    """
+    try:
+        m = json.loads(manifest_copy.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    stage = m.get("stages", {}).get("stage_06_bundle")
+    if not stage or stage.get("status") != "in_progress":
+        return
+    now = datetime.now(timezone.utc).isoformat()
+    stage["status"] = "success"
+    stage["finished_at"] = now
+    for att in stage.get("attempts", []):
+        if att.get("status") == "in_progress":
+            att["status"] = "success"
+            att["ended_at"] = now
+    atomic_write_json(manifest_copy, m)
+
+
 def package_bundle(
     run_dir: Path,
     bundle_dir: Path,
@@ -145,6 +168,7 @@ def package_bundle(
     manifest_dest = bundle_dir / "manifest.json"
     if manifest_src.exists():
         atomic_copy(manifest_src, manifest_dest)
+        _close_open_bundle_stage(manifest_dest)
     else:
         stub = {
             "run_id": run_id,
