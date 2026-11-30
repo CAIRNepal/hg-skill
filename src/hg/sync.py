@@ -15,6 +15,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Union
 from urllib.parse import urlparse
 
+from hg.cache import resolve_cache_dir
+
 import requests
 
 try:
@@ -26,7 +28,6 @@ except ImportError:
     HAS_BOTO3 = False
 
 
-DEFAULT_CACHE_DIR = Path(".cache/heritagegraph")
 DEFAULT_BUCKET = "cair-nepal-heritagegraph-opendata"
 DEFAULT_USER_AGENT = "hg-skill/0.1"
 
@@ -119,7 +120,7 @@ class S3SyncManager:
         offline: bool = False,
         timeout: int = 30,
     ):
-        self.cache_dir = Path(cache_dir) if cache_dir else DEFAULT_CACHE_DIR
+        self.cache_dir = resolve_cache_dir(cache_dir)
         self.bucket = bucket
         self.endpoint_url = endpoint_url.rstrip("/") if endpoint_url else None
         self.offline = offline
@@ -198,13 +199,7 @@ class S3SyncManager:
         # Check existing cached file
         if target_path.exists() and not force:
             if is_offline:
-                if clean_expected:
-                    actual_sha = compute_sha256(target_path)
-                    if actual_sha.lower() != clean_expected:
-                        raise ChecksumMismatchError(
-                            f"Cached asset checksum mismatch for {key_or_url}: "
-                            f"expected {clean_expected}, got {actual_sha}"
-                        )
+                self._verify_cached(target_path, clean_expected, key_or_url)
                 return target_path
 
             # Online mode: Check ETag / conditional request
@@ -225,7 +220,8 @@ class S3SyncManager:
             try:
                 resp = requests.get(url, headers=headers, stream=True, timeout=self.timeout)
                 if resp.status_code == 304:
-                    # Cache hit: server confirmed file is unmodified
+                    # Server says unmodified; the cached bytes must still match the manifest SHA
+                    self._verify_cached(target_path, clean_expected, key_or_url)
                     return target_path
                 elif resp.status_code == 200:
                     # Server has a newer version; fall through to download
@@ -236,10 +232,7 @@ class S3SyncManager:
                     resp.raise_for_status()
             except requests.RequestException:
                 # Network failure in online mode: fallback to cached file if valid
-                if clean_expected:
-                    actual_sha = compute_sha256(target_path)
-                    if actual_sha.lower() == clean_expected:
-                        return target_path
+                self._verify_cached(target_path, clean_expected, key_or_url)
                 return target_path
 
         # If offline and file does not exist, fail immediately
@@ -257,6 +250,18 @@ class S3SyncManager:
         return self._stream_to_file(
             resp, target_path, meta_path, key_or_url, url, clean_expected
         )
+
+    @staticmethod
+    def _verify_cached(path: Path, clean_expected: Optional[str], key: str) -> None:
+        """Hard-fail when a cached file does not match the expected SHA-256."""
+        if not clean_expected:
+            return
+        actual_sha = compute_sha256(path).lower()
+        if actual_sha != clean_expected:
+            raise ChecksumMismatchError(
+                f"Cached asset checksum mismatch for {key}: "
+                f"expected {clean_expected}, got {actual_sha}"
+            )
 
     def _stream_to_file(
         self,
@@ -422,7 +427,7 @@ def sync_assets(
     """Synchronize HeritageGraph ontology and/or knowledge graph snapshot assets.
 
     Args:
-        cache_dir: Local cache directory (defaults to .cache/heritagegraph).
+        cache_dir: Local cache directory (see hg.cache.resolve_cache_dir).
         target: 'ontology', 'snapshot', or 'all'.
         offline: Run in offline mode without network calls.
         ref: Ontology git branch or tag reference.
