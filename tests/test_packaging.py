@@ -109,3 +109,8 @@ def test_hg_run_rejects_missing_mirror_up_front(tmp_path, capsys):
     assert rc == 1
     assert "Mirror snapshot not found" in capsys.readouterr().err
     assert not (tmp_path / "run").exists()
+
+
+def test_version_marker_is_forced_to_lf():
+    attrs = (Path(__file__).resolve().parents[1] / ".gitattributes").read_text(encoding="utf-8")
+    assert "skills/heritagegraph-contribute/VERSION text eol=lf" in attrs.splitlines()
