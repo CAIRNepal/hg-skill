@@ -112,3 +112,13 @@ def test_mapper_ignores_02_built_from_different_01(tmp_path, mirror, monkeypatch
     monkeypatch.setattr(sys, "argv", ["map_to_rdf.py", "--run-dir", str(ws.run_dir)])
     assert map_main() == 0
     assert "Gamma Mandir" in ws.artifact_path(3).read_text(encoding="utf-8")
+
+
+def test_unrecorded_hand_curated_02_is_trusted_by_mapper_and_pipeline(tmp_path, mirror, capfd):
+    ws = RunWorkspace.init(source_path="survey.pdf", run_dir=tmp_path / "run")
+    ws.artifact_path(1).write_text(json.dumps(_container("Alpha")), encoding="utf-8")
+    ws.artifact_path(2).write_text(json.dumps(_container("Curated")), encoding="utf-8")
+    assert _hg_run(ws, mirror) == 0
+    ttl = ws.artifact_path(3).read_text(encoding="utf-8")
+    assert "Curated Mandir" in ttl and "Alpha Mandir" not in ttl
+    assert "no recorded provenance" in capfd.readouterr().err
