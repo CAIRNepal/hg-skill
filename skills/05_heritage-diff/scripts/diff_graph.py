@@ -13,6 +13,8 @@ is set (default True).
 Aligned with spec #36, closes #40.
 """
 import argparse
+from contextlib import nullcontext
+from types import SimpleNamespace
 import json
 import sys
 from pathlib import Path
@@ -228,30 +230,33 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"Error loading mirror from {args.mirror}: {exc}", file=sys.stderr)
         return 1
 
-    if ws:
-        ws.record_stage_start(5, "diff", {"mirror": args.mirror, "graph": str(graph_path)})
-
-    # Compute diff
+    stage_cm = (
+        ws.stage(5, "diff", {"mirror": args.mirror, "graph": str(graph_path)}, inputs=[graph_path])
+        if ws else nullcontext(SimpleNamespace(metrics={}, outputs=[], status="success", error=None))
+    )
     try:
-        report = compute_diff(graph_path, mirror, resolved_json_path=resolved_path)
+        with stage_cm as st:
+
+            # Compute diff
+            report = compute_diff(graph_path, mirror, resolved_json_path=resolved_path)
+
+            # Write report
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            atomic_write_json(out_path, report)
+
+            counts = report["counts"]
+            print(
+                f"Diff complete: {counts['new_entities']} new entities, "
+                f"{counts['existing_references']} existing references, "
+                f"{counts['suspected_duplicates']} suspected duplicates."
+            )
+            print(f"Report saved to: {out_path}")
+
+            st.metrics.update(counts)
+            st.outputs.append(out_path)
     except FileNotFoundError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
-
-    # Write report
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_json(out_path, report)
-
-    counts = report["counts"]
-    print(
-        f"Diff complete: {counts['new_entities']} new entities, "
-        f"{counts['existing_references']} existing references, "
-        f"{counts['suspected_duplicates']} suspected duplicates."
-    )
-    print(f"Report saved to: {out_path}")
-
-    if ws:
-        ws.record_stage_finish(5, "diff", status="success", metrics=counts)
 
     # Fail gate if unvetted duplicates exist
     n_dups = counts["suspected_duplicates"]

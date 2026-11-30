@@ -6,6 +6,8 @@ Usage:
 Exit code 0 = conforms, 1 = violations, 2 = could not run (bad input).
 """
 import argparse
+from contextlib import nullcontext
+from types import SimpleNamespace
 import json
 import sys
 from pathlib import Path
@@ -99,62 +101,60 @@ def main():
         else:
             ap.error("the following arguments are required: --shapes")
 
-    if not graph_path.exists():
-        print(f"could not find graph file: {graph_path}", file=sys.stderr)
-        return 2
-
-    if ws:
-        ws.record_stage_start(4, "validate", {"shapes": str(shapes_path), "graph": str(graph_path)})
-
+    stage_cm = (
+        ws.stage(4, "validate", {"shapes": str(shapes_path), "graph": str(graph_path)}, inputs=[graph_path])
+        if ws else nullcontext(SimpleNamespace(metrics={}, outputs=[], status="success", error=None))
+    )
     try:
-        data = Graph().parse(str(graph_path), format="turtle")
-        shapes = Graph().parse(str(shapes_path), format="turtle")
-    except Exception as e:
-        if ws:
-            ws.record_stage_finish(4, "validate", status="failed", error=str(e))
-        print(f"could not parse input: {e}", file=sys.stderr)
-        return 2
+        with stage_cm as st:
+            if not graph_path.exists():
+                raise FileNotFoundError(f"could not find graph file: {graph_path}")
+            data = Graph().parse(str(graph_path), format="turtle")
+            shapes = Graph().parse(str(shapes_path), format="turtle")
 
-    conforms, report_graph, _ = validate(data, shacl_graph=shapes, inference="none", advanced=True)
+            conforms, report_graph, _ = validate(data, shacl_graph=shapes, inference="none", advanced=True)
 
-    violations = []
-    for r in report_graph.subjects(RDF.type, SH.ValidationResult):
-        def one(p):
-            return next(report_graph.objects(r, p), None)
-        violations.append({
-            "focusNode": str(one(SH.focusNode)),
-            "path": str(one(SH.resultPath)) if one(SH.resultPath) else None,
-            "constraint": short(one(SH.sourceConstraintComponent)),
-            "message": str(one(SH.resultMessage)) if one(SH.resultMessage) else None,
-        })
-    violations.sort(key=lambda v: (v["focusNode"], v["path"] or "", v["constraint"]))
+            violations = []
+            for r in report_graph.subjects(RDF.type, SH.ValidationResult):
+                def one(p):
+                    return next(report_graph.objects(r, p), None)
+                violations.append({
+                    "focusNode": str(one(SH.focusNode)),
+                    "path": str(one(SH.resultPath)) if one(SH.resultPath) else None,
+                    "constraint": short(one(SH.sourceConstraintComponent)),
+                    "message": str(one(SH.resultMessage)) if one(SH.resultMessage) else None,
+                })
+            violations.sort(key=lambda v: (v["focusNode"], v["path"] or "", v["constraint"]))
 
-    coverage = shape_coverage(data, shapes)
-    hg_instances = sum(1 for _, o in data.subject_objects(RDF.type) if str(o).startswith(HG_NS))
-    vacuous = coverage["shapes_matched"] == 0 or (hg_instances == 0 and not args.allow_crm_only)
-    conforms = bool(conforms) and not vacuous
+            coverage = shape_coverage(data, shapes)
+            hg_instances = sum(1 for _, o in data.subject_objects(RDF.type) if str(o).startswith(HG_NS))
+            vacuous = coverage["shapes_matched"] == 0 or (hg_instances == 0 and not args.allow_crm_only)
+            conforms = bool(conforms) and not vacuous
 
-    summary = {
-        "conforms": conforms, "vacuous": vacuous, "triples": len(data),
-        "heritagegraph_instances": hg_instances, "shape_coverage": coverage,
-        "violations": violations,
-    }
-    if report_path:
-        report_path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_json(report_path, summary)
+            summary = {
+                "conforms": conforms, "vacuous": vacuous, "triples": len(data),
+                "heritagegraph_instances": hg_instances, "shape_coverage": coverage,
+                "violations": violations,
+            }
+            if report_path:
+                report_path.parent.mkdir(parents=True, exist_ok=True)
+                atomic_write_json(report_path, summary)
 
-    if ws:
-        ws.record_stage_finish(
-            4, "validate",
-            status="success" if conforms else "violations",
-            metrics={
+
+            st.status = "success" if conforms else "violations"
+            st.metrics.update({
                 "conforms": conforms,
                 "vacuous": vacuous,
                 "triples": len(data),
                 "violations_count": len(violations),
                 "shapes_matched": coverage["shapes_matched"],
-            }
-        )
+            })
+            if report_path:
+                st.outputs.append(report_path)
+    except Exception as e:
+        # A crash (bad input, parser or engine failure) is rc 2, distinct from violations (rc 1).
+        print(f"could not run validation: {e}", file=sys.stderr)
+        return 2
 
     if conforms:
         print(f"CONFORMS ({len(data)} triples checked, {coverage['shapes_matched']} shapes matched)")

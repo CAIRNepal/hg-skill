@@ -9,6 +9,8 @@ Usage:
   python ingest_raw.py <input-file> [--out preprocessed.json] [--chunk-size 800]
 """
 import argparse
+from contextlib import nullcontext
+from types import SimpleNamespace
 import json
 import sys
 from pathlib import Path
@@ -160,39 +162,42 @@ def main():
     elif args.out:
         target_out = Path(args.out)
 
-    if ws:
-        ws.record_stage_start(0, "ingest", {"command": "ingest_raw.py", "input_file": str(args.input_file)})
-
+    stage_cm = (
+        ws.stage(0, "ingest", {"command": "ingest_raw.py", "input_file": str(args.input_file)})
+        if ws else nullcontext(SimpleNamespace(metrics={}, outputs=[]))
+    )
     try:
-        payload = process_raw_file(Path(args.input_file), max_words_per_chunk=args.chunk_size)
+        with stage_cm as st:
+            payload = process_raw_file(Path(args.input_file), max_words_per_chunk=args.chunk_size)
+            meta = payload["metadata"]
+            summ = payload["summary"]
+
+            summary_msg = (
+                f"Ingested '{meta['source_file']}' ({meta['format']}): {summ['total_items']} item(s)/chunk(s)\n"
+            )
+            if meta.get("diagnostic_warning"):
+                summary_msg += f"WARNING: {meta['diagnostic_warning']}\n"
+            summary_msg += (
+                f"Living heritage candidate tags: {summ['discovered_guthis']} Guthi(s), "
+                f"{summ['discovered_architectural_styles']} style(s), {summ['discovered_calendar_dates']} date(s), "
+                f"{summ['discovered_eras']} era(s), {summ['discovered_traditions']} tradition(s)."
+            )
+
+            serialized = json.dumps(payload, indent=2, ensure_ascii=False)
+
+            if target_out:
+                target_out.parent.mkdir(parents=True, exist_ok=True)
+                atomic_write_text(target_out, serialized)
+                if ws:
+                    ws.record_evidence_and_rights(payload["items"], stage_idx=0)
+                    st.metrics.update(summ)
+                    st.outputs.append(target_out)
     except Exception as e:
-        if ws:
-            ws.record_stage_finish(0, "ingest", status="failed", error=str(e))
         print(f"Error: {e}", file=sys.stderr)
         return 1
 
-    meta = payload["metadata"]
-    summ = payload["summary"]
-
-    summary_msg = (
-        f"Ingested '{meta['source_file']}' ({meta['format']}): {summ['total_items']} item(s)/chunk(s)\n"
-    )
-    if meta.get("diagnostic_warning"):
-        summary_msg += f"WARNING: {meta['diagnostic_warning']}\n"
-    summary_msg += (
-        f"Living heritage candidate tags: {summ['discovered_guthis']} Guthi(s), "
-        f"{summ['discovered_architectural_styles']} style(s), {summ['discovered_calendar_dates']} date(s), "
-        f"{summ['discovered_eras']} era(s), {summ['discovered_traditions']} tradition(s)."
-    )
-
-    serialized = json.dumps(payload, indent=2, ensure_ascii=False)
-
     if target_out:
-        target_out.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_text(target_out, serialized)
         if ws:
-            ws.record_evidence_and_rights(payload["items"], stage_idx=0)
-            ws.record_stage_finish(0, "ingest", status="success", metrics=summ)
             print(f"Pipeline run directory: {ws.run_dir}")
         print(summary_msg)
         print(f"Output saved to: {target_out}")
