@@ -13,9 +13,10 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Union
+from typing import Any, Callable, Dict, Iterator, List, Optional, Union
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_RUNS_DIR = REPO_ROOT / "runs"
@@ -169,6 +170,16 @@ def get_git_commit() -> Optional[str]:
     return None
 
 
+class StageHandle:
+    """Mutable result holder yielded by RunWorkspace.stage()."""
+
+    def __init__(self) -> None:
+        self.status: str = "success"
+        self.error: Optional[str] = None
+        self.metrics: Dict[str, Any] = {}
+        self.outputs: List[Union[str, Path]] = []
+
+
 class RunWorkspace:
     """Manages an isolated pipeline run directory and its manifest.json."""
 
@@ -250,23 +261,50 @@ class RunWorkspace:
             raise ValueError(f"Unknown stage index: {stage_idx}")
         return self.run_dir / filename
 
-    def record_stage_start(
-        self, stage_idx: int, stage_name: Optional[str] = None, meta: Optional[Dict[str, Any]] = None
-    ) -> None:
-        """Record the start of a pipeline stage in manifest.json."""
-        m = self.load_manifest()
+    @staticmethod
+    def _stage_key(stage_idx: int, stage_name: Optional[str]) -> tuple:
         name = stage_name or STAGE_NAMES.get(stage_idx, f"stage_{stage_idx:02d}")
-        key = f"stage_{stage_idx:02d}_{name}"
+        return name, f"stage_{stage_idx:02d}_{name}"
 
-        stage_data = {
+    def _file_ref(self, path: Union[str, Path]) -> Dict[str, Any]:
+        """Return {path, sha256} for a file (sha256 is None if the file is absent)."""
+        p = Path(path)
+        try:
+            shown = str(p.resolve().relative_to(self.run_dir)).replace("\\", "/")
+        except ValueError:
+            shown = str(p)
+        return {"path": shown, "sha256": compute_sha256(p) if p.is_file() else None}
+
+    def record_stage_start(
+        self,
+        stage_idx: int,
+        stage_name: Optional[str] = None,
+        meta: Optional[Dict[str, Any]] = None,
+        inputs: Optional[List[Union[str, Path]]] = None,
+    ) -> None:
+        """Open a new attempt for a stage in manifest.json (appended to attempts[])."""
+        m = self.load_manifest()
+        name, key = self._stage_key(stage_idx, stage_name)
+        started = datetime.now(timezone.utc).isoformat()
+
+        prev = m.setdefault("stages", {}).get(key, {})
+        attempts = list(prev.get("attempts", []))
+        attempts.append({
+            "started_at": started,
+            "ended_at": None,
+            "status": "in_progress",
+            "inputs": [self._file_ref(p) for p in (inputs or [])],
+            "outputs": [],
+            "metrics": {},
+        })
+        m["stages"][key] = {
             "stage_index": stage_idx,
             "stage_name": name,
-            "started_at": datetime.now(timezone.utc).isoformat(),
+            "started_at": started,
             "status": "in_progress",
             "metadata": meta or {},
-            "_start_perf": time.perf_counter(),
+            "attempts": attempts,
         }
-        m.setdefault("stages", {})[key] = stage_data
         self.save_manifest(m)
 
     def record_stage_finish(
@@ -276,26 +314,57 @@ class RunWorkspace:
         status: str = "success",
         metrics: Optional[Dict[str, Any]] = None,
         error: Optional[str] = None,
+        outputs: Optional[List[Union[str, Path]]] = None,
     ) -> None:
-        """Record completion of a pipeline stage in manifest.json."""
+        """Close the open attempt of a stage and update the stage summary."""
         m = self.load_manifest()
-        name = stage_name or STAGE_NAMES.get(stage_idx, f"stage_{stage_idx:02d}")
-        key = f"stage_{stage_idx:02d}_{name}"
+        name, key = self._stage_key(stage_idx, stage_name)
 
-        stage_data = m.get("stages", {}).get(key, {})
-        start_perf = stage_data.pop("_start_perf", None)
-        duration = round(time.perf_counter() - start_perf, 3) if start_perf else None
+        stage_data = m.setdefault("stages", {}).setdefault(key, {
+            "stage_index": stage_idx, "stage_name": name, "metadata": {},
+            "started_at": datetime.now(timezone.utc).isoformat(), "attempts": [],
+        })
+        attempts = stage_data.setdefault("attempts", [])
+        if not attempts or attempts[-1].get("status") != "in_progress":
+            attempts.append({
+                "started_at": stage_data.get("started_at"), "ended_at": None,
+                "status": "in_progress", "inputs": [], "outputs": [], "metrics": {},
+            })
+        attempt = attempts[-1]
+
+        ended = datetime.now(timezone.utc)
+        try:
+            duration = round(
+                (ended - datetime.fromisoformat(attempt["started_at"])).total_seconds(), 3
+            )
+        except (TypeError, ValueError, KeyError):
+            duration = None
+
+        attempt.update({
+            "ended_at": ended.isoformat(),
+            "status": status,
+            "metrics": metrics or {},
+        })
+        if outputs:
+            attempt["outputs"] = [self._file_ref(p) for p in outputs]
+        if error:
+            attempt["error"] = error
+        else:
+            attempt.pop("error", None)
 
         stage_data.update(
             {
                 "status": status,
-                "finished_at": datetime.now(timezone.utc).isoformat(),
+                "started_at": attempt["started_at"],
+                "finished_at": ended.isoformat(),
                 "duration_seconds": duration,
                 "metrics": metrics or {},
             }
         )
         if error:
             stage_data["error"] = error
+        else:
+            stage_data.pop("error", None)
 
         if metrics:
             if "evidence_spans_count" in metrics:
@@ -308,8 +377,51 @@ class RunWorkspace:
                 m.setdefault("summary", {})["restricted_distribution"] = metrics["restricted_distribution"]
                 m["restricted_distribution"] = metrics["restricted_distribution"]
 
-        m.setdefault("stages", {})[key] = stage_data
         self.save_manifest(m)
+
+    @contextmanager
+    def stage(
+        self,
+        stage_idx: int,
+        stage_name: Optional[str] = None,
+        meta: Optional[Dict[str, Any]] = None,
+        inputs: Optional[List[Union[str, Path]]] = None,
+    ) -> Iterator["StageHandle"]:
+        """Run a stage inside a recorded attempt.
+
+        Entry appends an in_progress attempt. A normal exit records ``handle.status``
+        (default "success") with ``handle.metrics``/``handle.outputs``. Any exception
+        records "failed" with the error message and is re-raised, so a stage is never
+        left in_progress. Set ``handle.status = "violations"`` (and optionally
+        ``handle.error``) to record a non-exception outcome.
+        """
+        handle = StageHandle()
+        self.record_stage_start(stage_idx, stage_name, meta, inputs=inputs)
+        try:
+            yield handle
+        except BaseException as exc:
+            msg = str(exc) or type(exc).__name__
+            if isinstance(exc, SystemExit):
+                msg = f"exited with code {exc.code}"
+            self.record_stage_finish(
+                stage_idx, stage_name, status="failed", metrics=handle.metrics,
+                error=msg, outputs=handle.outputs,
+            )
+            raise
+        self.record_stage_finish(
+            stage_idx, stage_name, status=handle.status, metrics=handle.metrics,
+            error=handle.error, outputs=handle.outputs,
+        )
+
+    def close_open_stages(self, error: str) -> None:
+        """Mark any stage still in_progress as failed (e.g. its process was killed)."""
+        m = self.load_manifest()
+        for st in m.get("stages", {}).values():
+            if st.get("status") == "in_progress":
+                self.record_stage_finish(
+                    st["stage_index"], st.get("stage_name"), status="failed", error=error
+                )
+                m = self.load_manifest()
 
     def record_evidence_and_rights(
         self,
