@@ -32,7 +32,7 @@ try:
     from run_workspace import RunWorkspace
 except ImportError:
     RunWorkspace = None
-from run_workspace import atomic_write
+from run_workspace import atomic_write, compute_sha256
 
 BUILTIN_PREFIXES = {
     "rdf": str(RDF), "rdfs": str(RDFS), "xsd": str(XSD), "skos": str(SKOS), "dcterms": str(DCTERMS),
@@ -374,6 +374,12 @@ def main():
             p2 = ws.artifact_path(2)
             p1 = ws.artifact_path(1)
             resolved_path = p2 if p2.exists() else p1
+            if p2.exists() and p1.exists():
+                # Only trust a 02 recorded as built from the current 01.
+                if ws.recorded_input_sha(2, p1.name) != compute_sha256(p1):
+                    print(f"Warning: ignoring stale {p2.name} (not built from the current {p1.name}); "
+                          f"mapping {p1.name} directly.", file=sys.stderr)
+                    resolved_path = p1
             out_path = ws.artifact_path(3)
         else:
             p2 = run_path / "02_resolved.json"
