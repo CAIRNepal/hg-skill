@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Optional, Union
 
 ENV_CACHE_DIR = "HG_CACHE_DIR"
+DEFAULT_BUCKET = "cair-nepal-heritagegraph-opendata"
 MANIFEST_RELPATH = Path("snapshots") / "latest-manifest.json"
 
 
