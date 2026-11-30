@@ -25,6 +25,8 @@ STAGE_ARTIFACTS = {
     2: "02_resolved.json",
     3: "03_graph.ttl",
     4: "04_shacl_report.json",
+    5: "05_diff_report.json",
+    6: "06_contribution_bundle",
 }
 
 STAGE_NAMES = {
@@ -33,6 +35,8 @@ STAGE_NAMES = {
     2: "resolve",
     3: "map",
     4: "validate",
+    5: "diff",
+    6: "bundle",
 }
 
 
