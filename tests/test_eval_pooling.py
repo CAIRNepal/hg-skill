@@ -125,3 +125,33 @@ def test_import_rejects_unknown_judgment(tmp_path):
     adj["items"][0]["judgment"] = "maybe"
     out.write_text(json.dumps(adj), encoding="utf-8")
     assert main(["eval", "pool", "import", "--gold", str(gold), "--adjudication", str(out)]) == 1
+
+
+def _snapshot(gold):
+    return {p.relative_to(gold).as_posix(): p.read_bytes() for p in gold.rglob("*") if p.is_file()}
+
+
+def _import_with(tmp_path, **changes):
+    a, b = _systems(tmp_path)
+    gold = _gold(tmp_path)
+    out, _ = _export(tmp_path, a, b, gold, 1, "adj")
+    adj = json.loads(out.read_text(encoding="utf-8"))
+    for item in adj["items"]:
+        item["judgment"] = "supported"
+    adj["items"][0].update(changes)
+    out.write_text(json.dumps(adj), encoding="utf-8")
+    before = _snapshot(gold)
+    rc = main(["eval", "pool", "import", "--gold", str(gold), "--adjudication", str(out)])
+    return rc, gold, before
+
+
+def test_import_rejects_non_core_collection_and_writes_nothing(tmp_path):
+    rc, gold, before = _import_with(tmp_path, collection="place")      # typo for "places"
+    assert rc == 1
+    assert _snapshot(gold) == before
+
+
+def test_import_that_would_make_gold_unloadable_writes_nothing(tmp_path):
+    rc, gold, before = _import_with(tmp_path, evidence_span={"page_number": "one", "paragraph_span": "x"})
+    assert rc == 1
+    assert _snapshot(gold) == before

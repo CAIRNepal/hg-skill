@@ -101,9 +101,14 @@ def predicted_extractor(job: ExtractionJob) -> Optional[dict]:
     return None
 
 
+def _quote(value) -> str:
+    """Quote one argument for the shell `subprocess.run(shell=True)` uses: cmd.exe on Windows, sh elsewhere."""
+    return subprocess.list2cmdline([str(value)]) if sys.platform == "win32" else shlex.quote(str(value))
+
+
 def command_extractor(template: str) -> Extractor:
     def run(job: ExtractionJob) -> Optional[dict]:
-        q = {k: shlex.quote(str(v)) for k, v in {
+        q = {k: _quote(v) for k, v in {
             "doc_id": job.doc_id, "doc_dir": job.doc_dir, "source": job.source, "run_dir": job.run_dir,
             "out": job.out_path, "condition": job.condition["name"]}.items()}
         r = subprocess.run(template.format(**q), shell=True, capture_output=True, text=True, encoding="utf-8")
@@ -145,6 +150,18 @@ def _run_llm_condition(cond, docs, system_dir, llm, snapshot, card, costs):
                          "tokens": (k1 - k0) if k0 is not None and k1 is not None else None}
 
 
+def _diff_gate_duplicates(ws) -> Optional[int]:
+    """Suspected-duplicate count when `hg run` stopped at the Stage 5 diff gate (Stages 2-4 done and 05 report
+    written with duplicates); None for every other non-zero exit (a real pipeline failure)."""
+    try:
+        report = json.loads(ws.artifact_path(5).read_text(encoding="utf-8"))
+        n = int(report["counts"]["suspected_duplicates"])
+        done = all(ws.artifact_path(i).is_file() for i in (2, 3, 4))
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return n if n > 0 and done else None
+
+
 def _run_pipeline_condition(cond, docs, system_dir, extractor, snapshot, rep, costs):
     from hg.cli import main as hg_main
     from eval.conditions import set_condition
@@ -153,7 +170,7 @@ def _run_pipeline_condition(cond, docs, system_dir, extractor, snapshot, rep, co
     empty_cache = Path(tempfile.mkdtemp(prefix="hg-eval-cache-"))   # keeps `hg run` from picking up a synced snapshot
     try:
         for d in docs:
-            t0, err, tokens = time.perf_counter(), None, None
+            t0, err, tokens, dups = time.perf_counter(), None, None, None
             run_dir = system_dir / d.name
             try:
                 source = d / "source.txt"
@@ -169,14 +186,17 @@ def _run_pipeline_condition(cond, docs, system_dir, extractor, snapshot, rep, co
                 if not job.out_path.is_file():
                     raise RuntimeError(f"extractor did not write {job.out_path.name}")
                 argv = ["run", "--run-dir", str(run_dir), "--cache-dir", str(empty_cache)]
-                if snapshot:
+                if snapshot and CONDITIONS[cond]["mirror"]:   # A-noKG: no mirror for Stage 2 or Stage 5
                     argv += ["--mirror", str(snapshot)]
                 rc = hg_main(argv)
                 if rc != 0:
-                    raise RuntimeError(f"hg run failed (rc={rc})")
+                    dups = _diff_gate_duplicates(ws)   # a diff-gate stop is a result, not a crash
+                    if dups is None:
+                        raise RuntimeError(f"hg run failed (rc={rc})")
             except Exception as exc:  # noqa: BLE001
                 err = f"{type(exc).__name__}: {exc}"[:500]
-            costs[d.name] = {"seconds": time.perf_counter() - t0, "error": err, "tokens": tokens}
+            costs[d.name] = {"seconds": time.perf_counter() - t0, "error": err, "tokens": tokens,
+                             "suspected_duplicates": dups}
     finally:
         shutil.rmtree(empty_cache, ignore_errors=True)
 
@@ -214,14 +234,20 @@ def derived_metrics(res, cost: dict) -> dict:
     gap, val = t["gap"], t["validity"]
     n = gap["triples"]
     out = {
-        "hallucinated_rate": gap["unsupported_triples"] / n if n else 0.0,   # unsupported triples / system triples
-        "wrong_rate": gap["wrong_triples"] / n if n else 0.0,
+        # unsupported / wrong triples over system triples; None (skipped by the tables) when nothing was emitted
+        "hallucinated_rate": gap["unsupported_triples"] / n if n else None,
+        "wrong_rate": gap["wrong_triples"] / n if n else None,
         "conforms": float(bool(val["conforms"])),                             # SHACL conformance
         "conformant": float(bool(val["conformant"])),                         # conforms and non-vacuous
         "success": float(bool(val["conformant"]) and not res.missing_system_output and not cost.get("error")),
         "failed": float(bool(cost.get("error")) or res.missing_system_output),
         "seconds": cost.get("seconds"),
     }
+    if cost.get("suspected_duplicates") is not None:       # Stage 5 gate stopped `hg run`; not a failure
+        out["diff_gate_failed"] = 1.0
+        out["suspected_duplicates"] = cost["suspected_duplicates"]
+    elif "suspected_duplicates" in cost:
+        out["diff_gate_failed"] = 0.0
     if cost.get("tokens") is not None:
         out["tokens"] = cost["tokens"]
     ident = res.metrics.get("identity")
@@ -295,6 +321,7 @@ def run_experiment(benchmark, out_dir, conditions, reps: int = 3, split: str = "
             log(f"[{cond} rep{rep}] {len(docs)} documents")
             system_dir = out / "systems" / cond / f"rep{rep}"
             costs: dict = {}
+            shutil.rmtree(system_dir, ignore_errors=True)   # a rerun into an existing --out must not see stale outputs
             if cond in LLM_CONDITIONS:
                 _run_llm_condition(cond, docs, system_dir, llm, snapshot, card, costs)
             else:

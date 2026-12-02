@@ -101,3 +101,47 @@ def ingest_main_argv(argv):
         return ingest_main()
     finally:
         sys.argv = old
+
+
+@pytest.mark.parametrize("name,body", [("notes.txt", "Nyatapola was built in 1702."), ("edition.xml", TEI),
+                                       ("edition.tei", TEI)])
+def test_hg_run_ingests_text_and_tei_sources(tmp_path, name, body):
+    sys.path.insert(0, str(REPO_ROOT / "src"))
+    from hg.cli import main as hg_main
+
+    f = tmp_path / name
+    f.write_text(body, encoding="utf-8")
+    run = tmp_path / "run"
+    hg_main(["run", str(f), "--run-dir", str(run), "--cache-dir", str(tmp_path / "nocache")])  # stops at Stage 1 (agent-authored)
+    assert (run / "00_preprocessed.json").exists()
+
+
+def _texts(res):
+    return " | ".join(it["text"] for it in res["items"])
+
+
+def test_txt_bomless_latin1_is_not_decoded_as_utf16(tmp_path):
+    f = tmp_path / "latin.txt"
+    f.write_bytes(b"caf\xe9 au lait")
+    assert "caf\xe9 au lait" in _texts(process_raw_file(f))
+
+
+def test_txt_utf16_with_bom_still_decodes(tmp_path):
+    f = tmp_path / "u16.txt"
+    f.write_bytes("Nyatapola café".encode("utf-16"))
+    assert "Nyatapola café" in _texts(process_raw_file(f))
+
+
+def test_tei_nested_text_paragraph_emitted_once(tmp_path):
+    f = tmp_path / "nested.xml"
+    f.write_text('<TEI xmlns="http://www.tei-c.org/ns/1.0"><text><group><text><body><p>Hello</p></body></text>'
+                 '</group></text></TEI>', encoding="utf-8")
+    assert _texts(process_raw_file(f)).count("Hello") == 1
+
+
+def test_tei_loose_text_and_tails_kept(tmp_path):
+    f = tmp_path / "loose.xml"
+    f.write_text('<TEI xmlns="http://www.tei-c.org/ns/1.0"><text><body><div>Loose text<p>Para</p>Tail text'
+                 '</div></body></text></TEI>', encoding="utf-8")
+    t = _texts(process_raw_file(f))
+    assert "Loose text" in t and "Para" in t and "Tail text" in t

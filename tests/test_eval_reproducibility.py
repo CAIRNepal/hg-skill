@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-for d in (REPO_ROOT / "src", REPO_ROOT / "skills" / "common"):
+for d in (REPO_ROOT, REPO_ROOT / "src", REPO_ROOT / "skills" / "common"):
     if str(d) not in sys.path:
         sys.path.insert(0, str(d))
 
@@ -101,3 +101,12 @@ def test_main_writes_json_report(tmp_path, extracted, mirror):
     assert rc == 0
     rep = json.loads(out.read_text(encoding="utf-8"))
     assert set(rep) == {"identity", "fault_injection", "stage1_agreement"}
+
+
+def test_hg_eval_reproduce_dispatches_to_the_module(capsys):
+    from hg.cli import main
+
+    with pytest.raises(SystemExit) as exc:       # required arguments missing: the module's own parser answers
+        main(["eval", "reproduce"])
+    assert exc.value.code == 2
+    assert "--extracted" in capsys.readouterr().err

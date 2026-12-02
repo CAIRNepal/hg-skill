@@ -34,6 +34,12 @@ To attach a real agent, write a wrapper that starts it on `job.source` with the 
 `stage1_feedback` flag), never shows it `gold.json`, and moves the final Container to `job.out_path`.
 `job.condition` and `job.repetition` identify the arm and repetition.
 
+## Reruns into an existing `--out`
+
+Each condition x repetition starts by deleting `systems/<cond>/rep<k>/`, so a rerun never trips over existing run
+directories and a document that fails this time is never scored from a previous run's output. Other
+conditions' `systems/` and `results/` files are left alone; the rerun overwrites its own `results/<cond>.rep<k>.json`.
+
 ## Outputs
 
 - `results/<cond>.rep<k>.json`: a superset of `hg eval score` output (usable with `hg eval compare`), plus `run`
@@ -41,6 +47,15 @@ To attach a real agent, write a wrapper that starts it on `job.source` with the 
   SHACL conformance, success, false-merge rate under S and S-minus, seconds, tokens).
 - `systems/<cond>/rep<k>/`: raw system outputs. `run.json`: configuration. `tables.md`, `tables.json`: T2 (main
   comparison), T3 (extraction by collection), T4 (identity under S and S-minus), T5 (ablation deltas vs Full).
+
+Per-document `derived` fields:
+
+- `success` is 1 when the document produced a SHACL-conformant, non-vacuous graph, the system output exists and the
+  run recorded no error. `failed` is 1 when there is an error or no output.
+- The Stage 5 diff gate is not a failure. If `hg run` stops there (Stages 2-4 finished, suspected duplicates found), the
+  document is scored normally, has no error, and gets `diff_gate_failed = 1` and `suspected_duplicates = n`
+  (`diff_gate_failed = 0` otherwise, for pipeline conditions). Any other non-zero exit is an error.
+- `hallucinated_rate` and `wrong_rate` are `null` when the system emitted no triples; the tables skip them.
 
 Statistics (`eval.tables`): per-document scores are averaged over repetitions, CIs are 95% bootstrap over
 documents (`eval.stats.compare`), and Holm correction (`eval.stats.compare_metrics`) covers the primary
