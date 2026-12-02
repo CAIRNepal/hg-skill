@@ -78,6 +78,8 @@ def score_document(gold: GoldDocument, system: SystemDocument | None) -> Documen
         "alignments": [{"gold": pr.gold.ref, "predicted": pr.pred.ref, "weight": round(pr.weight, 4),
                         "label_exact": pr.exact} for pr in al.pairs],
     }
+    from eval.triples import score_triples
+    res.metrics["triples"] = score_triples(gold, system, al)
     return res
 
 
@@ -93,7 +95,12 @@ def _aggregate_entity(results: list) -> dict:
 
 
 # metric family -> function(list[DocumentResult]) -> aggregate dict. Later tickets register here.
-AGGREGATORS = {"entity": _aggregate_entity}
+def _aggregate_triples(results: list) -> dict:
+    from eval.triples import aggregate_triples
+    return aggregate_triples(results)
+
+
+AGGREGATORS = {"entity": _aggregate_entity, "triples": _aggregate_triples}
 
 
 def score_results(results: list) -> dict:
