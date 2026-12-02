@@ -112,3 +112,19 @@ def test_snapshot_reaches_stage2_for_full_but_not_for_a_nokg(tmp_path):
     nokg = (out / "systems" / "A-noKG" / "rep1" / "doc-101" / "02_resolved.json").read_text(encoding="utf-8")
     assert kg in full          # Full links the entity to the KG URI
     assert kg not in nokg      # A-noKG mints locally
+
+
+def test_command_extractor_handles_paths_with_spaces(tmp_path):
+    sys.path.insert(0, str(REPO_ROOT))
+    from eval.runner import ExtractionJob, resolve_extractor
+
+    spaced = tmp_path / "dir with spaces"
+    spaced.mkdir()
+    script = spaced / "ext.py"
+    script.write_text("import sys, pathlib; pathlib.Path(sys.argv[1]).write_text(sys.argv[2] + '|' + sys.argv[3])",
+                      encoding="utf-8")
+    out = spaced / "01 out.json"
+    job = ExtractionJob("doc-001", spaced, spaced / "source file.txt", spaced / "run", out, {"name": "Full"}, 1)
+    ext = resolve_extractor(f'cmd:"{sys.executable}" "{script}" {{out}} {{source}} {{doc_id}}')
+    ext(job)
+    assert out.read_text(encoding="utf-8") == f"{spaced / 'source file.txt'}|doc-001"
