@@ -1,0 +1,29 @@
+{
+  "id": "heritageGraph:batch-pred-102",
+  "structures": [
+    {
+      "id": "heritageGraph:pred-pashupatinath",
+      "name": "Pashupatinath Temple",
+      "evidence_span": {
+        "page_number": 1,
+        "paragraph_span": [
+          1,
+          1
+        ]
+      },
+      "existence_status": "Extant"
+    },
+    {
+      "id": "heritageGraph:pred-changu",
+      "name": "Changu Narayan Temple",
+      "evidence_span": {
+        "page_number": 1,
+        "paragraph_span": [
+          1,
+          1
+        ]
+      },
+      "existence_status": "Extant"
+    }
+  ]
+}

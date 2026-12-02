@@ -1,0 +1,17 @@
+{
+  "doc_id": "doc-102",
+  "entities": {
+    "heritageGraph:struct-pashupatinath": {
+      "identity": {
+        "kg_uri": "https://cair-nepal.org/heritagegraph/struct-pashupatinath",
+        "cluster_id": "cl-pashupatinath"
+      }
+    },
+    "heritageGraph:struct-changu-narayan": {
+      "identity": {
+        "nil": true,
+        "cluster_id": "cl-changu"
+      }
+    }
+  }
+}
