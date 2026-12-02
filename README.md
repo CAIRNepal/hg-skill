@@ -130,7 +130,7 @@ flowchart LR
 
 | Stage | Skill | What it does | Artifact |
 |---|---|---|---|
-| **00/01** | [`01_heritage-extract`](skills/01_heritage-extract/SKILL.md) | Ingests PDFs (with OCR line repair), spreadsheets, JSON catalogs and raw text; tags living-heritage candidates; an AI agent structures the content into a schema-validated LinkML `Container`. | `00_preprocessed.json`, `01_extracted.json` |
+| **00/01** | [`01_heritage-extract`](skills/01_heritage-extract/SKILL.md) | Ingests PDFs (with OCR line repair), spreadsheets, JSON catalogs, plain text (`.txt`) and TEI-XML editions (`.xml`/`.tei`); tags living-heritage candidates; an AI agent structures the content into a schema-validated LinkML `Container`. | `00_preprocessed.json`, `01_extracted.json` |
 | **02** | [`02_heritage-entity-resolution`](skills/02_heritage-entity-resolution/SKILL.md) | Grounds entities against the local KG mirror, curated gazetteers, Wikidata, Getty (AAT/ULAN) and LUX. Anything uncertain goes to a human review queue; `--interactive` opens a terminal review. | `02_resolved.json`, `02_review_queue.json` |
 | **03** | [`03_heritage-rdf-mapper`](skills/03_heritage-rdf-mapper/SKILL.md) | Deterministic triplification using the [native HeritageGraph mapping](skills/03_heritage-rdf-mapper/assets/mappings/heritagegraph.yaml), generated from the LinkML schema. CIDOC-CRM is available as an alternate mapping. | `03_graph.ttl` |
 | **04** | [`04_heritage-shacl-validate`](skills/04_heritage-shacl-validate/SKILL.md) | Validates the graph with pySHACL against `HeritageGraph.shacl.ttl`. Empty graphs are rejected as vacuous passes. | `04_shacl_report.json` |
@@ -197,6 +197,8 @@ python skills/01_heritage-extract/scripts/ingest_raw.py survey_report.pdf
 python skills/01_heritage-extract/scripts/ingest_raw.py monuments.csv
 python skills/01_heritage-extract/scripts/ingest_raw.py monuments.xlsx
 python skills/01_heritage-extract/scripts/ingest_raw.py catalog.json
+python skills/01_heritage-extract/scripts/ingest_raw.py transcription.txt   # paragraph-span evidence
+python skills/01_heritage-extract/scripts/ingest_raw.py edition.xml         # TEI-XML: body text only, header and notes skipped
 
 # 01. An AI agent writes 01_extracted.json (see the 01 skill), then validate it
 python skills/01_heritage-extract/scripts/validate_extraction.py --run-dir runs/<run_id>

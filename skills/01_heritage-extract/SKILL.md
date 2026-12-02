@@ -16,10 +16,11 @@ Accuracy takes absolute precedence over completeness: downstream stages mint URI
 
 ## Workflow
 
-1. **Ingest & Preprocess**: Run the ingestion CLI to parse raw inputs (.pdf, .csv, .tsv, .xlsx, .json), clean OCR noise, and discover living heritage candidate tags:
+1. **Ingest & Preprocess**: Run the ingestion CLI to parse raw inputs (.pdf, .txt, TEI-XML `.xml`/`.tei`, .csv, .tsv, .xlsx, .json), clean OCR noise, and discover living heritage candidate tags:
    ```bash
    python skills/01_heritage-extract/scripts/ingest_raw.py raw_input.pdf --out preprocessed.json
    ```
+   `.txt` and TEI-XML are chunked by paragraph; each chunk's `evidence_span` carries `source_file`, `paragraph_span`, and `format` (no page numbers). TEI `<teiHeader>` and `<note>` are skipped; non-TEI or malformed XML and other extensions fail with a clear error.
 2. **Extract Entities**: Guided by `preprocessed.json` and its candidate tags, structure records into typed collections within the LinkML `Container` following the **Extraction Rules** below. Output to `extracted.json`.
 3. **Validate**: Run the quality gate script.
    ```bash
