@@ -1,0 +1,13 @@
+{
+  "id": "heritageGraph:batch-pred-002",
+  "places": [
+    {"id": "heritageGraph:place-patan", "name": "Patan",
+     "evidence_span": {"page_number": 1, "paragraph_span": [1, 1]}},
+    {"id": "heritageGraph:place-kathmandu", "name": "Kathmandu",
+     "evidence_span": {"page_number": 1, "paragraph_span": [1, 1]}}
+  ],
+  "structures": [
+    {"id": "heritageGraph:struct-indra-jatra", "name": "Indra Jatra",
+     "evidence_span": {"page_number": 1, "paragraph_span": [1, 1]}}
+  ]
+}
