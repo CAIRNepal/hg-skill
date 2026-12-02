@@ -71,6 +71,7 @@ def run_pipeline(
     shapes: Optional[Union[str, Path]] = None,
     interactive: bool = False,
     force: bool = False,
+    mirror: Optional[Union[str, Path]] = None,
 ) -> Tuple[int, Path]:
     """Run pipeline stages sequentially inside an isolated RunWorkspace.
 
@@ -147,6 +148,8 @@ def run_pipeline(
             sys.executable, resolve_dir / "scripts" / "resolve_entities.py",
             "--run-dir", str(ws.run_dir), "--base", base_uri
         ]
+        if mirror:
+            resolve_cmd.extend(["--mirror", str(mirror)])
         if interactive:
             resolve_cmd.append("--interactive")
         rc = run_subcommand(resolve_cmd, ws)

@@ -84,3 +84,31 @@ def test_identity_tables_and_ablation_deltas_with_snapshot(tmp_path):
     noskg = json.loads((out / "results" / "A-noKG.rep1.json").read_text())
     assert noskg["run"]["eval_condition"]["mirror"] is False
     assert noskg["identity"]["S"]["correct_link"] == 0       # no KG to link to
+
+
+KG_EXTRACTOR = """
+import json
+
+def extract(job):
+    job.out_path.write_text(json.dumps({
+        "id": "heritageGraph:batch-kg",
+        "places": [{"id": "heritageGraph:pred-bhaktapur", "name": "Bhaktapur"}],
+        "structures": [{"id": "heritageGraph:pred-nyatapola", "name": "Nyatapola Temple", "existence_status": "Extant",
+                        "has_current_location": "heritageGraph:pred-bhaktapur"}],
+    }), encoding="utf-8")
+"""
+
+
+def test_snapshot_reaches_stage2_for_full_but_not_for_a_nokg(tmp_path):
+    ext = tmp_path / "kg_extractor.py"
+    ext.write_text(KG_EXTRACTOR, encoding="utf-8")
+    out = tmp_path / "out"
+    rc = main(["eval", "run", "--out", str(out), "--extractor", f"{ext}:extract", "--resamples", "50",
+               "--benchmark", str(IDENT), "--conditions", "Full,A-noKG", "--reps", "1",
+               "--snapshot", str(IDENT / "snapshot.nt")])
+    assert rc == 0
+    kg = "https://cair-nepal.org/heritagegraph/struct-nyatapola"
+    full = (out / "systems" / "Full" / "rep1" / "doc-101" / "02_resolved.json").read_text(encoding="utf-8")
+    nokg = (out / "systems" / "A-noKG" / "rep1" / "doc-101" / "02_resolved.json").read_text(encoding="utf-8")
+    assert kg in full          # Full links the entity to the KG URI
+    assert kg not in nokg      # A-noKG mints locally
