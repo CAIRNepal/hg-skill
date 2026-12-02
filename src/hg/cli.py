@@ -298,7 +298,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # hg run
     p_run = subparsers.add_parser("run", help="Run end-to-end transformation pipeline (Stages 01-06)")
-    p_run.add_argument("input", nargs="?", default=None, help="Input source document (PDF, CSV, JSON) or run dir")
+    p_run.add_argument("input", nargs="?", default=None, help="Input source document (PDF, CSV/TSV/XLSX, JSON, TXT, TEI-XML) or run dir")
     p_run.add_argument("--run-dir", default=None, help="Existing pipeline run workspace directory")
     p_run.add_argument("--mirror", default=None, help="Path to local KG mirror snapshot (.nt/.ttl)")
     p_run.add_argument("--cache-dir", default=None, help="Cache directory holding snapshot")

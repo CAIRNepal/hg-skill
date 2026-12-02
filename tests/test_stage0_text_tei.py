@@ -101,3 +101,16 @@ def ingest_main_argv(argv):
         return ingest_main()
     finally:
         sys.argv = old
+
+
+@pytest.mark.parametrize("name,body", [("notes.txt", "Nyatapola was built in 1702."), ("edition.xml", TEI),
+                                       ("edition.tei", TEI)])
+def test_hg_run_ingests_text_and_tei_sources(tmp_path, name, body):
+    sys.path.insert(0, str(REPO_ROOT / "src"))
+    from hg.cli import main as hg_main
+
+    f = tmp_path / name
+    f.write_text(body, encoding="utf-8")
+    run = tmp_path / "run"
+    hg_main(["run", str(f), "--run-dir", str(run), "--cache-dir", str(tmp_path / "nocache")])  # stops at Stage 1 (agent-authored)
+    assert (run / "00_preprocessed.json").exists()
