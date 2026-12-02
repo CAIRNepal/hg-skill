@@ -1,0 +1,12 @@
+{
+  "id": "heritageGraph:batch-pred-003",
+  "places": [
+    {"id": "heritageGraph:place-kathmandu", "name": "Kathmandu",
+     "evidence_span": {"page_number": 1, "paragraph_span": [1, 1]}}
+  ],
+  "structures": [
+    {"id": "heritageGraph:struct-pashupati-ghat", "name": "Pashupatinath Temple",
+     "existence_status": "Extant", "has_current_location": "heritageGraph:place-kathmandu",
+     "evidence_span": {"page_number": 1, "paragraph_span": [1, 1]}}
+  ]
+}
