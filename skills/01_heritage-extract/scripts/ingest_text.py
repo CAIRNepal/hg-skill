@@ -4,6 +4,7 @@
 Both formats are reduced to paragraphs, then chunked with the same
 paragraph-span evidence model used for PDFs (no page numbers: text has none).
 """
+import codecs
 import re
 import sys
 import xml.etree.ElementTree as ET
@@ -22,13 +23,21 @@ _SKIP_TAGS = {"note", "teiHeader", "fw", "pb", "lb_skip"}
 
 
 def _read_text(p: Path) -> str:
+    """UTF-16 only with a BOM (BOM-less UTF-16 "decodes" almost any even-length bytes); else UTF-8, then cp1252/latin-1."""
     data = p.read_bytes()
-    for enc in ("utf-8-sig", "utf-16"):
+    if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
         try:
-            return data.decode(enc)
+            return data.decode("utf-16")
         except UnicodeError:
-            continue
-    return data.decode("latin-1")
+            pass
+    try:
+        return data.decode("utf-8-sig")
+    except UnicodeError:
+        pass
+    try:
+        return data.decode("cp1252")
+    except UnicodeError:
+        return data.decode("latin-1")
 
 
 def _chunks_from_paragraphs(paragraphs: List[str], source_file: str, max_words: int, fmt: str) -> List[Dict[str, Any]]:
@@ -70,17 +79,33 @@ def _inline_text(el: ET.Element) -> str:
     return "".join(parts)
 
 
+def _loose(text: Any, out: List[str]) -> None:
+    s = " ".join((text or "").split())
+    if s:
+        out.append(s)
+
+
 def _collect(el: ET.Element, out: List[str]) -> None:
+    _loose(el.text, out)
     for child in el:
         name = _local(child.tag)
-        if name in _SKIP_TAGS:
-            continue
-        if name in _BLOCK_TAGS:
-            s = " ".join(_inline_text(child).split())
-            if s:
-                out.append(s)
+        if name not in _SKIP_TAGS:
+            if name in _BLOCK_TAGS:
+                _loose(_inline_text(child), out)
+            else:
+                _collect(child, out)
+        _loose(child.tail, out)
+
+
+def _top_level_texts(el: ET.Element) -> List[ET.Element]:
+    """<text> elements not nested in another <text> (nested ones are reached by _collect)."""
+    found: List[ET.Element] = []
+    for child in el:
+        if _local(child.tag) == "text":
+            found.append(child)
         else:
-            _collect(child, out)
+            found.extend(_top_level_texts(child))
+    return found
 
 
 def ingest_tei(file_path: Path, max_words_per_chunk: int = 800) -> Dict[str, Any]:
@@ -94,7 +119,7 @@ def ingest_tei(file_path: Path, max_words_per_chunk: int = 800) -> Dict[str, Any
             f"'{p.name}' is XML but not TEI (root element <{_local(root.tag)}>); expected <TEI> root."
         )
     paragraphs: List[str] = []
-    texts = [c for c in root.iter() if _local(c.tag) == "text"]
+    texts = _top_level_texts(root)
     for t in texts or [root]:
         _collect(t, paragraphs)
     if not paragraphs:
