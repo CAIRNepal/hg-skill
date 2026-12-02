@@ -1,0 +1,2 @@
+{"predicted": "predicted.json",
+ "errors": ["festival Indra Jatra classified as a structure (wrong class)", "Bhimsen Temple missing (false negative)"]}
