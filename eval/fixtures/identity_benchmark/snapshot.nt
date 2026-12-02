@@ -1,0 +1,8 @@
+<https://cair-nepal.org/heritagegraph/struct-nyatapola> <http://www.w3.org/2000/01/rdf-schema#label> "Nyatapola Temple" .
+<https://cair-nepal.org/heritagegraph/struct-nyatapola> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://cair-nepal.org/heritagegraph/Monument> .
+<https://cair-nepal.org/heritagegraph/place-bhaktapur> <http://www.w3.org/2000/01/rdf-schema#label> "Bhaktapur" .
+<https://cair-nepal.org/heritagegraph/place-bhaktapur> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://cair-nepal.org/heritagegraph/Place> .
+<https://cair-nepal.org/heritagegraph/struct-pashupatinath> <http://www.w3.org/2000/01/rdf-schema#label> "Pashupatinath Temple" .
+<https://cair-nepal.org/heritagegraph/struct-pashupatinath> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://cair-nepal.org/heritagegraph/Monument> .
+<https://cair-nepal.org/heritagegraph/struct-pashupatinath-bhaktapur> <http://www.w3.org/2000/01/rdf-schema#label> "Pashupatinath Temple" .
+<https://cair-nepal.org/heritagegraph/struct-pashupatinath-bhaktapur> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://cair-nepal.org/heritagegraph/Monument> .

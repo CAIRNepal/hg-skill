@@ -107,7 +107,10 @@ def cmd_eval_score(args: argparse.Namespace) -> int:
     from eval.score import score_path
 
     try:
-        metrics = score_path(args.gold, args.system)
+        opts = {}
+        if getattr(args, "snapshot", None):
+            opts = {"snapshot": args.snapshot, "seed": args.seed, "share": args.s_minus_share}
+        metrics = score_path(args.gold, args.system, **opts)
     except (GoldError, FileNotFoundError, ValueError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
@@ -254,6 +257,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_score.add_argument("--system", required=True,
                          help="System output: per-document run dirs / .ttl / Container JSON under a root, or one of them")
     p_score.add_argument("--out", default=None, help="Write metrics JSON here instead of stdout")
+    p_score.add_argument("--snapshot", default=None,
+                         help="KG snapshot S (.nt/.ttl): adds identity metrics under S and the seeded S-minus")
+    p_score.add_argument("--seed", type=int, default=0, help="Seed for the S-minus draw (default 0)")
+    p_score.add_argument("--s-minus-share", type=float, default=0.3,
+                         help="Share of gold in-KG entities removed in S-minus (default 0.3)")
     p_score.set_defaults(func=cmd_eval_score)
     p_eval.set_defaults(func=lambda a: (p_eval.print_help(), 1)[1])
 
