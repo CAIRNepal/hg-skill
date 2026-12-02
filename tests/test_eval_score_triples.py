@@ -5,10 +5,13 @@ Expected numbers are derived by hand from the fixture (see known_errors.json), n
 Only triples on aligned entities count for P/R. Time-span nodes are not aligned entities, so their triples
 count only in the gap (matched by content). Per document, predicted vs gold triples (type triples included):
   doc-001: 5 tp / 2 fp (partial label, invented architectural style) / 2 fn (label, note). Kathmandu is invented
-           and its time-span has bare-year bounds (ill-typed xsd:dateTime, 2 SHACL violations): non-conformant.
+           and its time-span has a wrong latest bound (1705, gold 1702) written as a valid xsd:dateTime: conforms.
   doc-002: 5 / 1 (festival typed as a structure) / 1 (the type); Bhimsen Temple is missed. Conforms.
   doc-003: 5 / 0 / 1 (the wrong relation slot is dropped by the mapper, so the location triple is missing);
-           invented time-span 1500/1600 with bare-year bounds: non-conformant.
+           invented time-span 1500/1600 (valid xsd:dateTime bounds): conforms.
+All three documents conform to the SHACL shapes yet two of them carry wrong or invented triples: the
+"SHACL-valid but wrong graph" demonstration of the validity-correctness gap. (The predicted bounds were once bare
+years, ill-typed xsd:dateTime, which made doc-001 and doc-003 non-conformant and hid this gap.)
 """
 import json
 import shutil
@@ -72,33 +75,32 @@ def test_property_accuracy(metrics):
 
 def test_structural_validity(metrics):
     v = metrics["triples"]["validity"]
-    assert v["conformant_documents"] == 1 and v["conformance_rate"] == approx(1 / 3)
-    assert v["violations_per_100_triples"] == approx(100 * 4 / 26)   # 2 bad dateTimes in each of doc-001, doc-003
+    assert v["conformant_documents"] == 3 and v["conformance_rate"] == 1.0   # all bounds are valid xsd:dateTime now
+    assert v["violations_per_100_triples"] == 0.0
     assert metrics["documents"]["doc-001"]["triples"]["validity"]["shapes_matched"] == 3
     assert metrics["documents"]["doc-001"]["triples"]["validity"]["unmapped_fields"] == 11
 
 
 def test_gap_detects_shacl_valid_but_wrong_graphs(metrics):
     g = metrics["triples"]["gap"]
-    assert g["conformant_documents"] == 1            # only doc-002 conforms, and it is wrong
+    assert g["conformant_documents"] == 3            # every document conforms, and every one of them is wrong
     assert g["share_conformant_graphs_with_error"] == 1.0
-    assert g["conformant_triples"] == 6
-    assert g["conformant_wrong_or_unsupported_triples"] == 1
-    assert g["share_conformant_triples_wrong"] == approx(1 / 6)
+    assert g["conformant_triples"] == 26             # 12 + 6 + 8
+    assert g["conformant_wrong_or_unsupported_triples"] == 11   # (2 + 5) + 1 + (0 + 3)
+    assert g["share_conformant_triples_wrong"] == approx(11 / 26)
     docs = metrics["documents"]
     d1, d2, d3 = (docs[d]["triples"]["gap"] for d in ("doc-001", "doc-002", "doc-003"))
     assert (d1["triples"], d1["wrong_triples"], d1["unsupported_triples"]) == (12, 2, 5)  # label, style; Kathmandu x2, time-span x3
     assert (d2["wrong_triples"], d2["unsupported_triples"]) == (1, 0)                    # wrong class
     assert (d3["triples"], d3["wrong_triples"], d3["unsupported_triples"]) == (8, 0, 3)  # invented time-span
-    assert d2["conformant"] and not d1["conformant"] and not d3["conformant"]
+    assert d1["conformant"] and d2["conformant"] and d3["conformant"]
 
 
 def test_correct_timespan_matches_by_content_and_makes_graph_conformant(tmp_path):
     sysdir = tmp_path / "sys"
     shutil.copytree(FIXTURE, sysdir)
     p = sysdir / "doc-001" / "predicted.json"
-    p.write_text(p.read_text(encoding="utf-8").replace('"date_earliest": "1702"', '"date_earliest": "1702-01-01T00:00:00"')
-                 .replace('"date_latest": "1705"', '"date_latest": "1702-12-31T23:59:59"'), encoding="utf-8")
+    p.write_text(p.read_text(encoding="utf-8").replace('"date_latest": "1705-12-31T23:59:59"', '"date_latest": "1702-12-31T23:59:59"'), encoding="utf-8")
     g = score(tmp_path, system=sysdir)["documents"]["doc-001"]["triples"]
     assert g["validity"]["conformant"] is True
     assert (g["gap"]["wrong_triples"], g["gap"]["unsupported_triples"]) == (2, 2)   # time-span triples now match gold
@@ -132,9 +134,10 @@ def test_non_conformant_graph_is_excluded_from_the_gap(tmp_path):
         encoding="utf-8")   # a structure is not a place
     m = score(tmp_path, system=sysdir)
     assert m["documents"]["doc-002"]["triples"]["validity"]["conformant"] is False
-    assert m["triples"]["validity"]["conformance_rate"] == 0.0
-    assert m["triples"]["gap"]["conformant_documents"] == 0
-    assert m["triples"]["gap"]["share_conformant_graphs_with_error"] == 0.0
+    assert m["triples"]["validity"]["conformance_rate"] == approx(2 / 3)    # doc-001 and doc-003 still conform
+    assert m["triples"]["gap"]["conformant_documents"] == 2
+    assert m["triples"]["gap"]["conformant_triples"] == 20                 # doc-002's 6 triples are excluded
+    assert m["triples"]["gap"]["conformant_wrong_or_unsupported_triples"] == 10   # 7 + 3, no doc-002 error counted
 
 
 def test_missing_system_document_is_non_conformant_and_all_missed(tmp_path):

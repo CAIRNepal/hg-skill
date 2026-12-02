@@ -45,8 +45,8 @@
     {
       "id": "heritageGraph:ts-pred-1",
       "text": "c. 1702 CE",
-      "date_earliest": "1702",
-      "date_latest": "1705"
+      "date_earliest": "1702-01-01T00:00:00",
+      "date_latest": "1705-12-31T23:59:59"
     }
   ]
 }
