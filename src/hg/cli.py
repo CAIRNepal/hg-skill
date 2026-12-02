@@ -145,6 +145,37 @@ def cmd_eval_compare(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_eval_pool(args: argparse.Namespace) -> int:
+    import json
+
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    from eval import pooling
+    from eval.gold import GoldError
+
+    def _load(p):
+        return json.loads(Path(p).read_text(encoding="utf-8"))
+
+    try:
+        if args.action == "export":
+            if not args.system or not args.out:
+                raise ValueError("pool export needs --system (one or more) and --out")
+            adjudication, key = pooling.export_pool(args.gold, args.system, args.seed)
+            Path(args.out).write_text(json.dumps(adjudication, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            if args.key:
+                Path(args.key).write_text(json.dumps(key, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            print(f"Exported {len(adjudication['items'])} items to adjudicate")
+        else:
+            if not args.adjudication:
+                raise ValueError("pool import needs --adjudication")
+            summary = pooling.import_pool(args.gold, _load(args.adjudication), _load(args.key) if args.key else None)
+            print(json.dumps(summary, indent=2))
+    except (GoldError, FileNotFoundError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     from hg.doctor import check_repo_layout
 
@@ -296,6 +327,15 @@ def build_parser() -> argparse.ArgumentParser:
     p_cmp.add_argument("--seed", type=int, default=0)
     p_cmp.add_argument("--out", default=None, help="Write report JSON here instead of stdout")
     p_cmp.set_defaults(func=cmd_eval_compare)
+    p_pool = eval_sub.add_parser("pool", help="Pooling: blinded export of unmatched predictions / import of judgments")
+    p_pool.add_argument("action", choices=["export", "import"])
+    p_pool.add_argument("--gold", required=True, help="Benchmark directory, or one gold document directory")
+    p_pool.add_argument("--system", action="append", default=[], help="export: a system output (repeat per system)")
+    p_pool.add_argument("--seed", type=int, default=0, help="export: shuffle seed (default 0)")
+    p_pool.add_argument("--out", default=None, help="export: blinded adjudication file")
+    p_pool.add_argument("--key", default=None, help="export: write the unblinded key here; import: read it for provenance")
+    p_pool.add_argument("--adjudication", default=None, help="import: adjudication file with judgments")
+    p_pool.set_defaults(func=cmd_eval_pool)
     p_eval.set_defaults(func=lambda a: (p_eval.print_help(), 1)[1])
 
     return parser
