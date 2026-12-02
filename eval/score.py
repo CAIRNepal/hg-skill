@@ -106,10 +106,10 @@ AGGREGATORS = {"entity": _aggregate_entity, "triples": _aggregate_triples}
 def score_results(results: list) -> dict:
     docs = {r.doc_id: {"missing_system_output": r.missing_system_output, **r.metrics} for r in results}
     return {"schema_version": SCHEMA_VERSION, "documents": docs,
-            **{fam: agg(results) for fam, agg in AGGREGATORS.items()}}
+            **{fam: v for fam, agg in AGGREGATORS.items() if (v := agg(results)) is not None}}
 
 
-def score_documents(gold_path, system_path) -> list:
+def score_documents(gold_path, system_path, snapshot=None, seed=0, share=0.3) -> list:
     """Score a benchmark directory (or one gold document directory) against a system output path."""
     gold_path, system_path = Path(gold_path), Path(system_path)
     if (gold_path / "gold.json").is_file():
@@ -118,8 +118,13 @@ def score_documents(gold_path, system_path) -> list:
     for g in load_benchmark(gold_path):
         found = find_document_output(system_path, g.doc_id)
         results.append(score_document(g, load_system_document(found) if found else None))
+    if snapshot:
+        identity.attach_identity(results, snapshot, seed, share)
     return results
 
 
-def score_path(gold_path, system_path) -> dict:
-    return score_results(score_documents(gold_path, system_path))
+def score_path(gold_path, system_path, **identity_opts) -> dict:
+    return score_results(score_documents(gold_path, system_path, **identity_opts))
+
+
+from eval import identity  # noqa: E402  (registers AGGREGATORS['identity'])

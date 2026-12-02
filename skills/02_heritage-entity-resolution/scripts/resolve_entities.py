@@ -352,6 +352,7 @@ def interactive_review_session(
     review_queue: List[Dict[str, Any]],
     resolved_data: Dict[str, Any],
     curated_csv_path: Optional[Path] = None,
+    allow_writeback: bool = True,
 ) -> Dict[str, Any]:
     """Conduct interactive terminal review for unlinked or ambiguous entities."""
     if not review_queue:
@@ -363,6 +364,7 @@ def interactive_review_session(
     print("=" * 60)
 
     curator_decisions = 0
+    writeback_refused = 0
     resolved_ids = set()
 
     # Build index of items by ID for quick updating
@@ -466,7 +468,10 @@ def interactive_review_session(
             print(f"      -> Resolved to: {selected_uri} ({selected_match_type})")
 
             # Offer to save into curated-links.csv
-            if curated_csv_path and selected_uri != item["current_uri"]:
+            if curated_csv_path and selected_uri != item["current_uri"] and not allow_writeback:
+                writeback_refused += 1
+                print("      -> Eval mode: curated-links.csv write-back refused")
+            elif curated_csv_path and selected_uri != item["current_uri"]:
                 if save_gaz_preempted is not None:
                     save_gaz = save_gaz_preempted
                 else:
@@ -489,6 +494,7 @@ def interactive_review_session(
         "data": resolved_data,
         "curator_decisions": curator_decisions,
         "resolved_ids": resolved_ids,
+        "writeback_refused": writeback_refused,
     }
 
 
@@ -537,6 +543,13 @@ def main(argv: Optional[List[str]] = None):
         Path(args.gazetteers) if args.gazetteers
         else Path(__file__).resolve().parent.parent / "assets" / "gazetteers"
     )
+    # Eval mode (manifest["eval"], set by eval.conditions): never write back; A-noKG drops mirror and gazetteers.
+    eval_cfg = (ws.load_manifest().get("eval") if ws else None) or {}
+    if eval_cfg and not eval_cfg.get("gazetteers", True):
+        gazetteers_dir = ws.run_dir / "gazetteers_empty"
+        gazetteers_dir.mkdir(parents=True, exist_ok=True)
+    if eval_cfg and not eval_cfg.get("mirror", True):
+        args.mirror = None
     curated_csv_path = gazetteers_dir / "curated-links.csv"
 
     if not extracted_path.exists():
@@ -577,12 +590,15 @@ def main(argv: Optional[List[str]] = None):
         review_queue = result["review_queue"]
 
         curator_decisions = 0
+        writeback_refused = 0
         if args.interactive and review_queue:
             review_result = interactive_review_session(
                 review_queue=review_queue,
                 resolved_data=resolved_data,
                 curated_csv_path=curated_csv_path,
+                allow_writeback=not eval_cfg,
             )
+            writeback_refused = review_result.get("writeback_refused", 0)
             resolved_data = review_result["data"]
             curator_decisions = review_result["curator_decisions"]
             resolved_ids = review_result.get("resolved_ids", set())
@@ -608,6 +624,9 @@ def main(argv: Optional[List[str]] = None):
             "review_queue_count": len(review_queue),
             "curator_decisions": curator_decisions,
         }
+        if eval_cfg:
+            metrics["eval_condition"] = eval_cfg.get("condition")
+            metrics["curated_writeback_refused"] = writeback_refused
 
         st.metrics.update(metrics)
         if out_path:
