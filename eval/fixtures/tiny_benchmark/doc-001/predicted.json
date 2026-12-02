@@ -1,14 +1,52 @@
 {
   "id": "heritageGraph:batch-pred-001",
   "places": [
-    {"id": "heritageGraph:place-patan", "name": "Patan",
-     "evidence_span": {"page_number": 1, "paragraph_span": [1, 1]}},
-    {"id": "heritageGraph:place-kathmandu", "name": "Kathmandu",
-     "evidence_span": {"page_number": 1, "paragraph_span": [1, 1]}}
+    {
+      "id": "heritageGraph:place-patan",
+      "name": "Patan",
+      "evidence_span": {
+        "page_number": 1,
+        "paragraph_span": [
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "id": "heritageGraph:place-kathmandu",
+      "name": "Kathmandu",
+      "evidence_span": {
+        "page_number": 1,
+        "paragraph_span": [
+          1,
+          1
+        ]
+      }
+    }
   ],
   "structures": [
-    {"id": "heritageGraph:struct-krishna-mandir", "name": "Krishna Mandir, Patan",
-     "existence_status": "Extant", "has_current_location": "heritageGraph:place-patan",
-     "evidence_span": {"page_number": 1, "paragraph_span": [1, 1]}}
+    {
+      "id": "heritageGraph:struct-krishna-mandir",
+      "name": "Krishna Mandir, Patan",
+      "existence_status": "Extant",
+      "has_current_location": "heritageGraph:place-patan",
+      "evidence_span": {
+        "page_number": 1,
+        "paragraph_span": [
+          1,
+          1
+        ]
+      },
+      "has_timespan": "heritageGraph:ts-pred-1",
+      "has_architectural_style": "Pagoda"
+    }
+  ],
+  "time_spans": [
+    {
+      "id": "heritageGraph:ts-pred-1",
+      "text": "c. 1702 CE",
+      "date_earliest": "1702",
+      "date_latest": "1705"
+    }
   ]
 }
