@@ -177,6 +177,15 @@ def cmd_eval_pool(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_eval_reproduce(args: argparse.Namespace) -> int:
+    """E6 reproducibility report: pass the remaining arguments to eval.reproducibility.main."""
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    from eval import reproducibility
+
+    return reproducibility.main(args.rest)
+
+
 def cmd_eval_run(args: argparse.Namespace) -> int:
     if str(REPO_ROOT) not in sys.path:
         sys.path.insert(0, str(REPO_ROOT))
@@ -375,6 +384,12 @@ def build_parser() -> argparse.ArgumentParser:
     p_pool.add_argument("--key", default=None, help="export: write the unblinded key here; import: read it for provenance")
     p_pool.add_argument("--adjudication", default=None, help="import: adjudication file with judgments")
     p_pool.set_defaults(func=cmd_eval_pool)
+    p_repro = eval_sub.add_parser(
+        "reproduce", help="E6 reproducibility checks (identity across reruns, fault injection, Stage 1 agreement)",
+        description="Arguments after `reproduce` go to eval.reproducibility: --extracted FILE --mirror FILE "
+                    "--workdir DIR [--runs N] [--stage1 FILE...] [--out FILE]")
+    p_repro.add_argument("rest", nargs=argparse.REMAINDER, help="arguments for eval.reproducibility")
+    p_repro.set_defaults(func=cmd_eval_reproduce)
     p_eval.set_defaults(func=lambda a: (p_eval.print_help(), 1)[1])
 
     return parser
