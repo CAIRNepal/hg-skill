@@ -1,9 +1,14 @@
 """hg eval score: triple P/R/F1, class/property accuracy and the validity-correctness gap (issue #65).
 Seam: the `hg eval score` command on eval/fixtures/tiny_benchmark.
 
-Expected numbers are derived by hand from the fixture (see known_errors.json), not from the scorer:
-doc-001 invents Kathmandu and has a partial structure label; doc-002 types the festival as a structure and
-misses Bhimsen Temple; doc-003 is correct. All three graphs conform to SHACL.
+Expected numbers are derived by hand from the fixture (see known_errors.json), not from the scorer.
+Only triples on aligned entities count for P/R. Time-span nodes are not aligned entities, so their triples
+count only in the gap (matched by content). Per document, predicted vs gold triples (type triples included):
+  doc-001: 5 tp / 2 fp (partial label, invented architectural style) / 2 fn (label, note). Kathmandu is invented
+           and its time-span has bare-year bounds (ill-typed xsd:dateTime, 2 SHACL violations): non-conformant.
+  doc-002: 5 / 1 (festival typed as a structure) / 1 (the type); Bhimsen Temple is missed. Conforms.
+  doc-003: 5 / 0 / 1 (the wrong relation slot is dropped by the mapper, so the location triple is missing);
+           invented time-span 1500/1600 with bare-year bounds: non-conformant.
 """
 import json
 import shutil
@@ -41,15 +46,15 @@ def prf_tuple(m):
 
 def test_triple_prf_with_and_without_type_triples(metrics):
     t = metrics["triples"]
-    assert prf_tuple(t["with_types"]["micro"]) == (16, 2, 3)
-    assert t["with_types"]["micro"]["precision"] == approx(16 / 18)
-    assert t["with_types"]["micro"]["recall"] == approx(16 / 19)
-    assert prf_tuple(t["without_types"]["micro"]) == (10, 1, 2)
+    assert prf_tuple(t["with_types"]["micro"]) == (15, 3, 4)
+    assert t["with_types"]["micro"]["precision"] == approx(15 / 18)
+    assert t["with_types"]["micro"]["recall"] == approx(15 / 19)
+    assert prf_tuple(t["without_types"]["micro"]) == (9, 2, 3)
     docs = metrics["documents"]
-    assert prf_tuple(docs["doc-001"]["triples"]["with_types"]) == (5, 1, 2)
+    assert prf_tuple(docs["doc-001"]["triples"]["with_types"]) == (5, 2, 2)
     assert prf_tuple(docs["doc-002"]["triples"]["with_types"]) == (5, 1, 1)
     assert prf_tuple(docs["doc-002"]["triples"]["without_types"]) == (3, 0, 0)   # only the type was wrong
-    assert prf_tuple(docs["doc-003"]["triples"]["with_types"]) == (6, 0, 0)      # different URIs, same content
+    assert prf_tuple(docs["doc-003"]["triples"]["with_types"]) == (5, 0, 1)      # different URIs; location dropped
 
 
 def test_class_accuracy_counts_wrong_collection_entities(metrics):
@@ -62,28 +67,41 @@ def test_class_accuracy_counts_wrong_collection_entities(metrics):
 
 def test_property_accuracy(metrics):
     p = metrics["triples"]["property_accuracy"]
-    assert (p["pairs"], p["correct"]) == (2, 2)
+    assert (p["pairs"], p["correct"]) == (1, 1)   # doc-003 lost its head-tail pair with the wrong slot
 
 
 def test_structural_validity(metrics):
     v = metrics["triples"]["validity"]
-    assert v["conformance_rate"] == 1.0
-    assert v["violations_per_100_triples"] == 0.0
-    assert metrics["documents"]["doc-001"]["triples"]["validity"]["shapes_matched"] == 2
+    assert v["conformant_documents"] == 1 and v["conformance_rate"] == approx(1 / 3)
+    assert v["violations_per_100_triples"] == approx(100 * 4 / 26)   # 2 bad dateTimes in each of doc-001, doc-003
+    assert metrics["documents"]["doc-001"]["triples"]["validity"]["shapes_matched"] == 3
+    assert metrics["documents"]["doc-001"]["triples"]["validity"]["unmapped_fields"] == 11
 
 
 def test_gap_detects_shacl_valid_but_wrong_graphs(metrics):
     g = metrics["triples"]["gap"]
-    assert g["conformant_documents"] == 3
-    assert g["share_conformant_graphs_with_error"] == approx(2 / 3)
-    assert g["conformant_triples"] == 20
-    assert g["conformant_wrong_or_unsupported_triples"] == 4
-    assert g["share_conformant_triples_wrong"] == approx(0.2)
-    d1 = metrics["documents"]["doc-001"]["triples"]["gap"]
-    assert (d1["wrong_triples"], d1["unsupported_triples"]) == (1, 2)   # partial label; invented Kathmandu
-    d2 = metrics["documents"]["doc-002"]["triples"]["gap"]
-    assert (d2["wrong_triples"], d2["unsupported_triples"]) == (1, 0)   # wrong class
-    assert metrics["documents"]["doc-003"]["triples"]["gap"]["has_error"] is False
+    assert g["conformant_documents"] == 1            # only doc-002 conforms, and it is wrong
+    assert g["share_conformant_graphs_with_error"] == 1.0
+    assert g["conformant_triples"] == 6
+    assert g["conformant_wrong_or_unsupported_triples"] == 1
+    assert g["share_conformant_triples_wrong"] == approx(1 / 6)
+    docs = metrics["documents"]
+    d1, d2, d3 = (docs[d]["triples"]["gap"] for d in ("doc-001", "doc-002", "doc-003"))
+    assert (d1["triples"], d1["wrong_triples"], d1["unsupported_triples"]) == (12, 2, 5)  # label, style; Kathmandu x2, time-span x3
+    assert (d2["wrong_triples"], d2["unsupported_triples"]) == (1, 0)                    # wrong class
+    assert (d3["triples"], d3["wrong_triples"], d3["unsupported_triples"]) == (8, 0, 3)  # invented time-span
+    assert d2["conformant"] and not d1["conformant"] and not d3["conformant"]
+
+
+def test_correct_timespan_matches_by_content_and_makes_graph_conformant(tmp_path):
+    sysdir = tmp_path / "sys"
+    shutil.copytree(FIXTURE, sysdir)
+    p = sysdir / "doc-001" / "predicted.json"
+    p.write_text(p.read_text(encoding="utf-8").replace('"date_earliest": "1702"', '"date_earliest": "1702-01-01T00:00:00"')
+                 .replace('"date_latest": "1705"', '"date_latest": "1702-12-31T23:59:59"'), encoding="utf-8")
+    g = score(tmp_path, system=sysdir)["documents"]["doc-001"]["triples"]
+    assert g["validity"]["conformant"] is True
+    assert (g["gap"]["wrong_triples"], g["gap"]["unsupported_triples"]) == (2, 2)   # time-span triples now match gold
 
 
 def test_triples_ignore_uri_strings(tmp_path):
@@ -101,21 +119,22 @@ def test_acceptable_alternative_label_is_not_a_wrong_triple(tmp_path):
     p = sysdir / "doc-001" / "predicted.json"
     p.write_text(p.read_text(encoding="utf-8").replace("Krishna Mandir, Patan", "Krishna Temple"), encoding="utf-8")
     d1 = score(tmp_path, system=sysdir)["documents"]["doc-001"]["triples"]
-    assert prf_tuple(d1["with_types"]) == (6, 0, 1)
-    assert d1["gap"]["wrong_triples"] == 0
+    assert prf_tuple(d1["with_types"]) == (6, 1, 1)   # only the invented style remains wrong
+    assert d1["gap"]["wrong_triples"] == 1
 
 
 def test_non_conformant_graph_is_excluded_from_the_gap(tmp_path):
     sysdir = tmp_path / "sys"
     shutil.copytree(FIXTURE, sysdir)
-    p = sysdir / "doc-003" / "predicted.json"
+    p = sysdir / "doc-002" / "predicted.json"
     p.write_text(p.read_text(encoding="utf-8").replace(
-        '"has_current_location": "heritageGraph:place-kathmandu"',
-        '"has_current_location": "heritageGraph:struct-pashupati-ghat"'), encoding="utf-8")   # a structure is not a place
+        '"name": "Indra Jatra",', '"name": "Indra Jatra", "has_current_location": "heritageGraph:struct-indra-jatra",'),
+        encoding="utf-8")   # a structure is not a place
     m = score(tmp_path, system=sysdir)
-    assert m["documents"]["doc-003"]["triples"]["validity"]["conformant"] is False
-    assert m["triples"]["validity"]["conformance_rate"] == approx(2 / 3)
-    assert m["triples"]["gap"]["conformant_documents"] == 2
+    assert m["documents"]["doc-002"]["triples"]["validity"]["conformant"] is False
+    assert m["triples"]["validity"]["conformance_rate"] == 0.0
+    assert m["triples"]["gap"]["conformant_documents"] == 0
+    assert m["triples"]["gap"]["share_conformant_graphs_with_error"] == 0.0
 
 
 def test_missing_system_document_is_non_conformant_and_all_missed(tmp_path):

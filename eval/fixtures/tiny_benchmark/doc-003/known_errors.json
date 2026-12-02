@@ -1,2 +1,8 @@
-{"predicted": "predicted.json",
- "errors": ["structure falsely merged with an existing neighbour URI (identity error is in the system output, not the content)"]}
+{
+  "predicted": "predicted.json",
+  "errors": [
+    "structure falsely merged with an existing neighbour URI (identity error is in the system output, not the content)",
+    "wrong relation slot has_former_or_current_location",
+    "invented ISO bounds 1500/1600 for 'ancient'"
+  ]
+}
