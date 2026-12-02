@@ -169,7 +169,7 @@ def _run_pipeline_condition(cond, docs, system_dir, extractor, snapshot, rep, co
                 if not job.out_path.is_file():
                     raise RuntimeError(f"extractor did not write {job.out_path.name}")
                 argv = ["run", "--run-dir", str(run_dir), "--cache-dir", str(empty_cache)]
-                if snapshot:
+                if snapshot and CONDITIONS[cond]["mirror"]:   # A-noKG: no mirror for Stage 2 or Stage 5
                     argv += ["--mirror", str(snapshot)]
                 rc = hg_main(argv)
                 if rc != 0:

@@ -238,6 +238,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         shapes=args.shapes,
         interactive=args.interactive,
         force=args.force,
+        mirror=mirror_path,
     )
     if rc != 0:
         return rc
