@@ -122,6 +122,29 @@ def cmd_eval_score(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_eval_compare(args: argparse.Namespace) -> int:
+    import json
+
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    from eval.stats import compare_metrics
+
+    try:
+        a = json.loads(Path(args.a).read_text(encoding="utf-8"))
+        b = json.loads(Path(args.b).read_text(encoding="utf-8"))
+        report = compare_metrics(a, b, metrics=args.metric, primary=args.primary or [],
+                                 test=args.test, n_resamples=args.resamples, seed=args.seed)
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    text = json.dumps(report, indent=2, ensure_ascii=False)
+    if args.out:
+        Path(args.out).write_text(text + "\n", encoding="utf-8")
+    else:
+        print(text)
+    return 0
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     from hg.doctor import check_repo_layout
 
@@ -263,6 +286,16 @@ def build_parser() -> argparse.ArgumentParser:
     p_score.add_argument("--s-minus-share", type=float, default=0.3,
                          help="Share of gold in-KG entities removed in S-minus (default 0.3)")
     p_score.set_defaults(func=cmd_eval_score)
+    p_cmp = eval_sub.add_parser("compare", help="Paired bootstrap CIs, test and Holm correction for two scored systems")
+    p_cmp.add_argument("--a", required=True, help="Metrics JSON from `hg eval score` for system A")
+    p_cmp.add_argument("--b", required=True, help="Metrics JSON for system B (differences are A - B)")
+    p_cmp.add_argument("--metric", action="append", required=True, help="Dotted metric path, e.g. triples.f1 (repeatable)")
+    p_cmp.add_argument("--primary", action="append", help="Metric in the primary set (repeatable; Holm over these)")
+    p_cmp.add_argument("--test", choices=["permutation", "wilcoxon"], default="permutation")
+    p_cmp.add_argument("--resamples", type=int, default=10000)
+    p_cmp.add_argument("--seed", type=int, default=0)
+    p_cmp.add_argument("--out", default=None, help="Write report JSON here instead of stdout")
+    p_cmp.set_defaults(func=cmd_eval_compare)
     p_eval.set_defaults(func=lambda a: (p_eval.print_help(), 1)[1])
 
     return parser
