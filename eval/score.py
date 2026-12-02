@@ -80,6 +80,8 @@ def score_document(gold: GoldDocument, system: SystemDocument | None) -> Documen
                         "label_exact": pr.exact} for pr in al.pairs],
     }
     res.metrics.update(attr_date_rel.compute(res))
+    from eval.triples import score_triples
+    res.metrics["triples"] = score_triples(gold, system, al)
     return res
 
 
@@ -95,7 +97,12 @@ def _aggregate_entity(results: list) -> dict:
 
 
 # metric family -> function(list[DocumentResult]) -> aggregate dict. Later tickets register here.
-AGGREGATORS = {"entity": _aggregate_entity, **attr_date_rel.AGGREGATORS}
+def _aggregate_triples(results: list) -> dict:
+    from eval.triples import aggregate_triples
+    return aggregate_triples(results)
+
+
+AGGREGATORS = {"entity": _aggregate_entity, "triples": _aggregate_triples, **attr_date_rel.AGGREGATORS}
 
 
 def score_results(results: list) -> dict:
