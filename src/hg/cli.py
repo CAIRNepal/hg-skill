@@ -6,6 +6,8 @@ Commands:
   hg doctor  : Non-blocking diagnostic checks for environment, dependencies, and network
   hg run     : End-to-end transformation from raw documents to validated graph & bundle
   hg diff    : Compare generated graph against local KG mirror (Stage 05)
+  hg eval score : Score a system output against a gold benchmark
+  hg eval run   : Run conditions x repetitions over a split and write tables
   hg bundle  : Package validated run into contribution bundle (Stage 06)
 """
 import argparse
@@ -97,6 +99,114 @@ def cmd_bundle(args: argparse.Namespace) -> int:
     return bundle_main(argv)
 
 
+def cmd_eval_score(args: argparse.Namespace) -> int:
+    import json
+
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    from eval.gold import GoldError
+    from eval.score import score_path
+
+    try:
+        opts = {}
+        if getattr(args, "snapshot", None):
+            opts = {"snapshot": args.snapshot, "seed": args.seed, "share": args.s_minus_share}
+        metrics = score_path(args.gold, args.system, **opts)
+    except (GoldError, FileNotFoundError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    text = json.dumps(metrics, indent=2, ensure_ascii=False)
+    if args.out:
+        Path(args.out).write_text(text + "\n", encoding="utf-8")
+    else:
+        print(text)
+    return 0
+
+
+def cmd_eval_compare(args: argparse.Namespace) -> int:
+    import json
+
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    from eval.stats import compare_metrics
+
+    try:
+        a = json.loads(Path(args.a).read_text(encoding="utf-8"))
+        b = json.loads(Path(args.b).read_text(encoding="utf-8"))
+        report = compare_metrics(a, b, metrics=args.metric, primary=args.primary or [],
+                                 test=args.test, n_resamples=args.resamples, seed=args.seed)
+    except (OSError, ValueError, KeyError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    text = json.dumps(report, indent=2, ensure_ascii=False)
+    if args.out:
+        Path(args.out).write_text(text + "\n", encoding="utf-8")
+    else:
+        print(text)
+    return 0
+
+
+def cmd_eval_pool(args: argparse.Namespace) -> int:
+    import json
+
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    from eval import pooling
+    from eval.gold import GoldError
+
+    def _load(p):
+        return json.loads(Path(p).read_text(encoding="utf-8"))
+
+    try:
+        if args.action == "export":
+            if not args.system or not args.out:
+                raise ValueError("pool export needs --system (one or more) and --out")
+            adjudication, key = pooling.export_pool(args.gold, args.system, args.seed)
+            Path(args.out).write_text(json.dumps(adjudication, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            if args.key:
+                Path(args.key).write_text(json.dumps(key, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            print(f"Exported {len(adjudication['items'])} items to adjudicate")
+        else:
+            if not args.adjudication:
+                raise ValueError("pool import needs --adjudication")
+            summary = pooling.import_pool(args.gold, _load(args.adjudication), _load(args.key) if args.key else None)
+            print(json.dumps(summary, indent=2))
+    except (GoldError, FileNotFoundError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def cmd_eval_reproduce(args: argparse.Namespace) -> int:
+    """E6 reproducibility report: pass the remaining arguments to eval.reproducibility.main."""
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    from eval import reproducibility
+
+    return reproducibility.main(args.rest)
+
+
+def cmd_eval_run(args: argparse.Namespace) -> int:
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    from eval import runner
+    from eval.gold import GoldError
+
+    try:
+        conds = [c.strip() for c in args.conditions.split(",") if c.strip()]
+        extractor = runner.resolve_extractor(args.extractor) if args.extractor else None
+        llm = runner.load_llm(args.llm) if args.llm else None
+        res = runner.run_experiment(
+            args.benchmark, args.out, conds, reps=args.reps, split=args.split, lock_test=args.lock_test,
+            extractor=extractor, llm=llm, snapshot=args.snapshot, seed=args.seed,
+            share=args.s_minus_share, resamples=args.resamples)
+    except (GoldError, FileNotFoundError, ValueError, AttributeError, ImportError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    print(f"Results in {res['out']}; tables: {res['tables']['markdown']}")
+    return 0
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     from hg.doctor import check_repo_layout
 
@@ -137,6 +247,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         shapes=args.shapes,
         interactive=args.interactive,
         force=args.force,
+        mirror=mirror_path,
     )
     if rc != 0:
         return rc
@@ -196,7 +307,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     # hg run
     p_run = subparsers.add_parser("run", help="Run end-to-end transformation pipeline (Stages 01-06)")
-    p_run.add_argument("input", nargs="?", default=None, help="Input source document (PDF, CSV, JSON) or run dir")
+    p_run.add_argument("input", nargs="?", default=None, help="Input source document (PDF, CSV/TSV/XLSX, JSON, TXT, TEI-XML) or run dir")
     p_run.add_argument("--run-dir", default=None, help="Existing pipeline run workspace directory")
     p_run.add_argument("--mirror", default=None, help="Path to local KG mirror snapshot (.nt/.ttl)")
     p_run.add_argument("--cache-dir", default=None, help="Cache directory holding snapshot")
@@ -223,6 +334,63 @@ def build_parser() -> argparse.ArgumentParser:
     p_bundle.add_argument("--out", default=None, help="Output contribution bundle directory")
     p_bundle.add_argument("--run-id", default=None, help="Override contribution run ID")
     p_bundle.set_defaults(func=cmd_bundle)
+
+    # hg eval
+    p_eval = subparsers.add_parser("eval", help="Evaluation harness commands")
+    eval_sub = p_eval.add_subparsers(dest="eval_command")
+    p_score = eval_sub.add_parser("score", help="Score a system output against a gold benchmark (metrics JSON)")
+    p_score.add_argument("--gold", required=True, help="Benchmark directory, or one gold document directory")
+    p_score.add_argument("--system", required=True,
+                         help="System output: per-document run dirs / .ttl / Container JSON under a root, or one of them")
+    p_score.add_argument("--out", default=None, help="Write metrics JSON here instead of stdout")
+    p_score.add_argument("--snapshot", default=None,
+                         help="KG snapshot S (.nt/.ttl): adds identity metrics under S and the seeded S-minus")
+    p_score.add_argument("--seed", type=int, default=0, help="Seed for the S-minus draw (default 0)")
+    p_score.add_argument("--s-minus-share", type=float, default=0.3,
+                         help="Share of gold in-KG entities removed in S-minus (default 0.3)")
+    p_score.set_defaults(func=cmd_eval_score)
+    p_cmp = eval_sub.add_parser("compare", help="Paired bootstrap CIs, test and Holm correction for two scored systems")
+    p_cmp.add_argument("--a", required=True, help="Metrics JSON from `hg eval score` for system A")
+    p_cmp.add_argument("--b", required=True, help="Metrics JSON for system B (differences are A - B)")
+    p_cmp.add_argument("--metric", action="append", required=True, help="Dotted metric path, e.g. triples.f1 (repeatable)")
+    p_cmp.add_argument("--primary", action="append", help="Metric in the primary set (repeatable; Holm over these)")
+    p_cmp.add_argument("--test", choices=["permutation", "wilcoxon"], default="permutation")
+    p_cmp.add_argument("--resamples", type=int, default=10000)
+    p_cmp.add_argument("--seed", type=int, default=0)
+    p_cmp.add_argument("--out", default=None, help="Write report JSON here instead of stdout")
+    p_cmp.set_defaults(func=cmd_eval_compare)
+    p_run_eval = eval_sub.add_parser("run", help="Run conditions x repetitions over a split; write results JSON and tables")
+    p_run_eval.add_argument("--benchmark", required=True, help="Benchmark directory with a splits.json (see eval/splits.py)")
+    p_run_eval.add_argument("--out", required=True, help="Output directory (results/, systems/, tables.md)")
+    p_run_eval.add_argument("--conditions", default="Full,B0,B1", help="Comma list of Full,B0,B1,A-noKG,A-noFeedback")
+    p_run_eval.add_argument("--reps", type=int, default=3, help="Repetitions per condition (default 3)")
+    p_run_eval.add_argument("--split", default="dev", choices=["dev", "validation", "test"])
+    p_run_eval.add_argument("--lock-test", action="store_true",
+                            help="Required to run the test split; run it once, after freezing on dev")
+    p_run_eval.add_argument("--extractor", default=None,
+                            help="Stage 1 extractor for pipeline conditions: module:attr | file.py:attr | cmd:<template> | predicted")
+    p_run_eval.add_argument("--llm", default=None, help="LLMClient for B0/B1: module:attr | file.py:attr")
+    p_run_eval.add_argument("--snapshot", default=None, help="Frozen KG snapshot (.nt/.ttl): Stage 5, B1 candidates, identity (S, S-minus)")
+    p_run_eval.add_argument("--seed", type=int, default=0, help="Seed for the S-minus draw and bootstrap (default 0)")
+    p_run_eval.add_argument("--s-minus-share", type=float, default=0.3, help="Share of in-KG gold entities removed for S-minus")
+    p_run_eval.add_argument("--resamples", type=int, default=10000, help="Bootstrap resamples (default 10000)")
+    p_run_eval.set_defaults(func=cmd_eval_run)
+    p_pool = eval_sub.add_parser("pool", help="Pooling: blinded export of unmatched predictions / import of judgments")
+    p_pool.add_argument("action", choices=["export", "import"])
+    p_pool.add_argument("--gold", required=True, help="Benchmark directory, or one gold document directory")
+    p_pool.add_argument("--system", action="append", default=[], help="export: a system output (repeat per system)")
+    p_pool.add_argument("--seed", type=int, default=0, help="export: shuffle seed (default 0)")
+    p_pool.add_argument("--out", default=None, help="export: blinded adjudication file")
+    p_pool.add_argument("--key", default=None, help="export: write the unblinded key here; import: read it for provenance")
+    p_pool.add_argument("--adjudication", default=None, help="import: adjudication file with judgments")
+    p_pool.set_defaults(func=cmd_eval_pool)
+    p_repro = eval_sub.add_parser(
+        "reproduce", help="E6 reproducibility checks (identity across reruns, fault injection, Stage 1 agreement)",
+        description="Arguments after `reproduce` go to eval.reproducibility: --extracted FILE --mirror FILE "
+                    "--workdir DIR [--runs N] [--stage1 FILE...] [--out FILE]")
+    p_repro.add_argument("rest", nargs=argparse.REMAINDER, help="arguments for eval.reproducibility")
+    p_repro.set_defaults(func=cmd_eval_reproduce)
+    p_eval.set_defaults(func=lambda a: (p_eval.print_help(), 1)[1])
 
     return parser
 

@@ -29,6 +29,9 @@ except ImportError:
     RunWorkspace = None
 
 
+STAGE0_EXTENSIONS = (".pdf", ".csv", ".tsv", ".xlsx", ".json", ".txt", ".xml", ".tei")
+
+
 def find_skill_dir(base_name: str) -> Path:
     """Find skill directory with or without numeric prefix."""
     for path in SKILLS_DIR.iterdir():
@@ -71,6 +74,7 @@ def run_pipeline(
     shapes: Optional[Union[str, Path]] = None,
     interactive: bool = False,
     force: bool = False,
+    mirror: Optional[Union[str, Path]] = None,
 ) -> Tuple[int, Path]:
     """Run pipeline stages sequentially inside an isolated RunWorkspace.
 
@@ -100,7 +104,7 @@ def run_pipeline(
     validator_dir = find_skill_dir("heritage-shacl-validate")
 
     # Stage 0: Ingestion if raw file exists and 00_preprocessed.json missing
-    if inp and inp.is_file() and inp.suffix.lower() in (".pdf", ".csv", ".tsv", ".xlsx", ".json") and (force or not ws.artifact_path(0).exists()):
+    if inp and inp.is_file() and inp.suffix.lower() in STAGE0_EXTENSIONS and (force or not ws.artifact_path(0).exists()):
         rc = run_subcommand([
             sys.executable, extract_dir / "scripts" / "ingest_raw.py",
             str(inp), "--run-dir", str(ws.run_dir), "--use-existing"
@@ -147,6 +151,8 @@ def run_pipeline(
             sys.executable, resolve_dir / "scripts" / "resolve_entities.py",
             "--run-dir", str(ws.run_dir), "--base", base_uri
         ]
+        if mirror:
+            resolve_cmd.extend(["--mirror", str(mirror)])
         if interactive:
             resolve_cmd.append("--interactive")
         rc = run_subcommand(resolve_cmd, ws)

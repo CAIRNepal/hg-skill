@@ -1,0 +1,17 @@
+{
+  "doc_id": "doc-101",
+  "entities": {
+    "heritageGraph:place-bhaktapur": {
+      "identity": {
+        "kg_uri": "https://cair-nepal.org/heritagegraph/place-bhaktapur",
+        "cluster_id": "cl-bhaktapur"
+      }
+    },
+    "heritageGraph:struct-nyatapola": {
+      "identity": {
+        "kg_uri": "https://cair-nepal.org/heritagegraph/struct-nyatapola",
+        "cluster_id": "cl-nyatapola"
+      }
+    }
+  }
+}

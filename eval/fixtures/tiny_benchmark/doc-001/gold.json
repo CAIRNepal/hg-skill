@@ -1,0 +1,45 @@
+{
+  "id": "heritageGraph:batch-tiny-001",
+  "places": [
+    {
+      "id": "heritageGraph:place-patan",
+      "name": "Patan",
+      "sensitivity": "public",
+      "evidence_span": {
+        "page_number": 1,
+        "paragraph_span": [
+          1,
+          1
+        ]
+      }
+    }
+  ],
+  "structures": [
+    {
+      "id": "heritageGraph:struct-krishna-mandir",
+      "name": "Krishna Mandir",
+      "note": "Stone temple in Patan Durbar Square",
+      "existence_status": "Extant",
+      "has_current_location": "heritageGraph:place-patan",
+      "sensitivity": "public",
+      "license": "CC-BY-4.0",
+      "evidence_span": {
+        "page_number": 1,
+        "paragraph_span": [
+          1,
+          1
+        ]
+      },
+      "has_timespan": "heritageGraph:ts-krishna-mandir"
+    }
+  ],
+  "time_spans": [
+    {
+      "id": "heritageGraph:ts-krishna-mandir",
+      "text": "c. 1702 CE",
+      "date_earliest": "1702-01-01T00:00:00",
+      "date_latest": "1702-12-31T23:59:59",
+      "date_precision": "Approximate"
+    }
+  ]
+}

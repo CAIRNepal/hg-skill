@@ -1,0 +1,13 @@
+{
+  "doc_id": "doc-001",
+  "entities": {
+    "heritageGraph:place-patan": {
+      "identity": {"nil": true, "cluster_id": "cl-patan"}
+    },
+    "heritageGraph:struct-krishna-mandir": {
+      "identity": {"kg_uri": "https://example.org/heritage/struct-krishna-mandir", "cluster_id": "cl-krishna-mandir"},
+      "acceptable_alternatives": {"name": ["Krishna Temple"]},
+      "not_stated": ["has_architectural_style"]
+    }
+  }
+}

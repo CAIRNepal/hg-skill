@@ -1,0 +1,33 @@
+{
+  "id": "heritageGraph:batch-id-101",
+  "places": [
+    {
+      "id": "heritageGraph:place-bhaktapur",
+      "name": "Bhaktapur",
+      "evidence_span": {
+        "page_number": 1,
+        "paragraph_span": [
+          1,
+          1
+        ]
+      },
+      "sensitivity": "public"
+    }
+  ],
+  "structures": [
+    {
+      "id": "heritageGraph:struct-nyatapola",
+      "name": "Nyatapola Temple",
+      "evidence_span": {
+        "page_number": 1,
+        "paragraph_span": [
+          1,
+          1
+        ]
+      },
+      "existence_status": "Extant",
+      "sensitivity": "public",
+      "license": "CC-BY-4.0"
+    }
+  ]
+}

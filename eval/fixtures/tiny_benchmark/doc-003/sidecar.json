@@ -1,0 +1,20 @@
+{
+  "doc_id": "doc-003",
+  "entities": {
+    "heritageGraph:place-kathmandu": {
+      "identity": {
+        "external_id": "wikidata:Q3037",
+        "cluster_id": "cl-kathmandu"
+      }
+    },
+    "heritageGraph:struct-pashupatinath": {
+      "identity": {
+        "kg_uri": "https://example.org/heritage/struct-pashupatinath",
+        "cluster_id": "cl-pashupatinath"
+      },
+      "not_stated": [
+        "has_timespan"
+      ]
+    }
+  }
+}

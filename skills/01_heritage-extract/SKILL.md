@@ -16,17 +16,22 @@ Accuracy takes absolute precedence over completeness: downstream stages mint URI
 
 ## Workflow
 
-1. **Ingest & Preprocess**: Run the ingestion CLI to parse raw inputs (.pdf, .csv, .tsv, .xlsx, .json), clean OCR noise, and discover living heritage candidate tags:
+1. **Ingest & Preprocess**: Run the ingestion CLI to parse raw inputs (.pdf, .txt, TEI-XML `.xml`/`.tei`, .csv, .tsv, .xlsx, .json), clean OCR noise, and discover living heritage candidate tags:
    ```bash
    python skills/01_heritage-extract/scripts/ingest_raw.py raw_input.pdf --out preprocessed.json
    ```
+   `.txt` and TEI-XML are chunked by paragraph; each chunk's `evidence_span` carries `source_file`, `paragraph_span`, and `format` (no page numbers). TEI `<teiHeader>` and `<note>` are skipped; non-TEI or malformed XML and other extensions fail with a clear error.
 2. **Extract Entities**: Guided by `preprocessed.json` and its candidate tags, structure records into typed collections within the LinkML `Container` following the **Extraction Rules** below. Output to `extracted.json`.
 3. **Validate**: Run the quality gate script.
    ```bash
    python skills/01_heritage-extract/scripts/validate_extraction.py extracted.json
    ```
    **Completion Gate**: Must exit with code `0` (`OK: N entity/record(s) valid`). Remediate all schema and referential errors in `extracted.json`; never loosen the schema.
-4. **Report**: Summarize results using the **Reporting Format**.
+4. **Record provenance**: After writing the Container, record how it was produced in the Run Manifest. Pass what you know (model id and version, your agent and harness, the skill and prompt files to hash, sampling settings, token counts, start and end timestamps); omit what you do not know and it is recorded as absent. Rerun it whenever you re-author `01_extracted.json`; a changed record makes later stages stale.
+   ```bash
+   python skills/01_heritage-extract/scripts/record_extraction_provenance.py --run-dir runs/<run_id>      --model-id <id> --model-version <ver> --agent <agent> --harness <harness>      --skill-file skills/01_heritage-extract/SKILL.md --prompt-file <prompt.txt>      --temperature <t> --input-tokens <n> --output-tokens <n> --started-at <iso> --finished-at <iso>
+   ```
+5. **Report**: Summarize results using the **Reporting Format**.
 
 ## Extraction Rules
 

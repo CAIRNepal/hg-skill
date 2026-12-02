@@ -116,12 +116,12 @@ def semantic_errors(data: Dict[str, Any], collection_names: List[str]) -> List[s
     return errs
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description="Validate stage-1 extracted JSON against LinkML schema.")
     ap.add_argument("path", nargs="?", default=None, help="Path to extracted JSON file or run directory")
     ap.add_argument("--run-dir", default=None, help="Path to pipeline run directory (validates 01_extracted.json)")
     ap.add_argument("--schema", default=str(DEFAULT_SCHEMA), help="Path to JSON Schema")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     run_dir = args.run_dir
     target_file = None
@@ -184,8 +184,17 @@ def main():
 
     if all_errors:
         print(f"INVALID: {len(all_errors)} problem(s)")
-        for e in all_errors:
-            print(f"  - {e}")
+        feedback = True
+        if ws:
+            try:
+                feedback = (ws.load_manifest().get("eval") or {}).get("stage1_feedback", True)
+            except Exception:
+                pass
+        if feedback:
+            for e in all_errors:
+                print(f"  - {e}")
+        else:
+            print("  (details withheld: eval condition A-noFeedback, single-shot Stage 1)")
         return 1
 
     print(f"OK: {entity_count} entity/record(s) valid")
