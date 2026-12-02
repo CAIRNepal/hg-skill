@@ -300,6 +300,7 @@ def run_experiment(benchmark, out_dir, conditions, reps: int = 3, split: str = "
             log(f"[{cond} rep{rep}] {len(docs)} documents")
             system_dir = out / "systems" / cond / f"rep{rep}"
             costs: dict = {}
+            shutil.rmtree(system_dir, ignore_errors=True)   # a rerun into an existing --out must not see stale outputs
             if cond in LLM_CONDITIONS:
                 _run_llm_condition(cond, docs, system_dir, llm, snapshot, card, costs)
             else:
