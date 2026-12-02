@@ -126,12 +126,13 @@ def _max_assignment(w):
 
 def align(gold: list, pred: list, threshold: float = THRESHOLD) -> Alignment:
     """One-to-one maximum-weight alignment of gold to predicted Items by type, folded label and span."""
-    weights = [[pair_weight(g, p) for p in pred] for g in gold]
+    # Sub-threshold pairs are zeroed first so two weak pairs cannot outweigh (and displace) one strong pair.
+    weights = [[w if w >= threshold else 0.0 for w in (pair_weight(g, p) for p in pred)] for g in gold]
     chosen = _max_assignment(weights)
     pairs, used_g, used_p = [], set(), set()
     for gi, pj in sorted(chosen.items()):
         wt = weights[gi][pj]
-        if wt >= threshold:
+        if wt > 0.0 and wt >= threshold:
             pairs.append(Pair(gold[gi], pred[pj], wt, label_exact(gold[gi], pred[pj])))
             used_g.add(gi)
             used_p.add(pj)
