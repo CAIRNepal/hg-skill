@@ -15,6 +15,9 @@ for d in (REPO_ROOT / "src", REPO_ROOT / "skills" / "common",
 from hg.cli import main as cli_main
 from run_workspace import RunWorkspace
 
+sys.path.insert(0, str(REPO_ROOT / "skills" / "01_heritage-extract" / "scripts"))
+from record_extraction_provenance import main as record_main
+
 HG = "https://cair-nepal.org/heritagegraph/"
 
 
@@ -61,7 +64,10 @@ def test_attempts_record_input_and_output_hashes(tmp_path, mirror):
     ws = _run(tmp_path, mirror)
     stages = ws.load_manifest()["stages"]
     att = stages["stage_02_resolve"]["attempts"][-1]
-    assert att["inputs"] == [{"path": "01_extracted.json", "sha256": _sha(ws.artifact_path(1))}]
+    assert att["inputs"] == [
+        {"path": "01_extracted.json", "sha256": _sha(ws.artifact_path(1))},
+        {"path": "01_extraction_provenance.json", "sha256": None},  # not recorded: absent
+    ]
     assert att["outputs"] == [{"path": "02_resolved.json", "sha256": _sha(ws.artifact_path(2))}]
     assert stages["stage_03_map"]["attempts"][-1]["inputs"][0]["path"] == "02_resolved.json"
 
@@ -122,3 +128,25 @@ def test_unrecorded_hand_curated_02_is_trusted_by_mapper_and_pipeline(tmp_path, 
     ttl = ws.artifact_path(3).read_text(encoding="utf-8")
     assert "Curated Mandir" in ttl and "Alpha Mandir" not in ttl
     assert "no recorded provenance" in capfd.readouterr().err
+
+
+def _record(ws, model_id):
+    assert record_main(["--run-dir", str(ws.run_dir), "--model-id", model_id]) == 0
+
+
+def _stage2_attempts(ws):
+    return len(ws.load_manifest()["stages"]["stage_02_resolve"]["attempts"])
+
+
+def test_changing_stage1_provenance_regenerates_later_stages(tmp_path, mirror):
+    ws = _run(tmp_path, mirror)
+    _record(ws, "model-a")
+    assert _hg_run(ws, mirror) == 0
+    assert _stage2_attempts(ws) == 2  # first recording is a change from "no provenance"
+
+    assert _hg_run(ws, mirror) == 0
+    assert _stage2_attempts(ws) == 2  # unchanged provenance: skipped
+
+    _record(ws, "model-b")
+    assert _hg_run(ws, mirror) == 0
+    assert _stage2_attempts(ws) == 3
