@@ -1,0 +1,13 @@
+{
+  "id": "heritageGraph:batch-tiny-003",
+  "places": [
+    {"id": "heritageGraph:place-kathmandu", "name": "Kathmandu", "sensitivity": "public",
+     "evidence_span": {"page_number": 1, "paragraph_span": [1, 1]}}
+  ],
+  "structures": [
+    {"id": "heritageGraph:struct-pashupatinath", "name": "Pashupatinath Temple",
+     "existence_status": "Extant", "has_current_location": "heritageGraph:place-kathmandu",
+     "sensitivity": "public", "license": "CC-BY-4.0",
+     "evidence_span": {"page_number": 1, "paragraph_span": [1, 1]}}
+  ]
+}

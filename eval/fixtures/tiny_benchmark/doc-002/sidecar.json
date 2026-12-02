@@ -1,0 +1,15 @@
+{
+  "doc_id": "doc-002",
+  "entities": {
+    "heritageGraph:place-patan": {"identity": {"nil": true, "cluster_id": "cl-patan"}},
+    "heritageGraph:place-kathmandu": {"identity": {"external_id": "wikidata:Q3037", "cluster_id": "cl-kathmandu"}},
+    "heritageGraph:struct-bhimsen-temple": {
+      "identity": {"nil": true, "cluster_id": "cl-bhimsen-temple"},
+      "ambiguous": {"category": "identity", "alternatives": ["Bhimsen Mandir"]}
+    },
+    "heritageGraph:fest-indra-jatra": {
+      "identity": {"nil": true, "cluster_id": "cl-indra-jatra"},
+      "optional": true
+    }
+  }
+}

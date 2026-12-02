@@ -1,0 +1,2 @@
+{"predicted": "predicted.json",
+ "errors": ["structure falsely merged with an existing neighbour URI (identity error is in the system output, not the content)"]}
