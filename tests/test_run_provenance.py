@@ -15,6 +15,9 @@ for d in (REPO_ROOT / "src", REPO_ROOT / "skills" / "common"):
 from hg.cli import main as cli_main
 from run_workspace import RunWorkspace
 
+sys.path.insert(0, str(REPO_ROOT / "skills" / "01_heritage-extract" / "scripts"))
+from record_extraction_provenance import main as record_main
+
 HG = "https://cair-nepal.org/heritagegraph/"
 GAZ_DIR = REPO_ROOT / "skills" / "02_heritage-entity-resolution" / "assets" / "gazetteers"
 
@@ -100,3 +103,43 @@ def test_cache_resolved_mirror_is_recorded_as_verified(tmp_path):
     mirror = ws.load_manifest()["mirror"]
     assert mirror["verification"] == "verified"
     assert mirror["sha256"] == hashlib.sha256(snap_bytes).hexdigest()
+
+
+def test_recording_call_writes_stage1_provenance_section(completed_run, tmp_path):
+    m, _ = completed_run
+    ws = RunWorkspace.find(tmp_path / "run")
+    skill = REPO_ROOT / "skills" / "01_heritage-extract" / "SKILL.md"
+    prompt = tmp_path / "prompt.txt"
+    prompt.write_text("extract the survey", encoding="utf-8")
+
+    assert record_main([
+        "--run-dir", str(ws.run_dir), "--model-id", "claude-sonnet-5-5", "--model-version", "2026-06",
+        "--agent", "claude-code", "--harness", "claude-code-cli 2.0",
+        "--skill-file", str(skill), "--prompt-file", str(prompt),
+        "--temperature", "0.2", "--top-p", "0.9", "--max-tokens", "8000",
+        "--input-tokens", "1200", "--output-tokens", "3400",
+        "--started-at", "2026-12-02T10:00:00Z", "--finished-at", "2026-12-02T10:01:00Z",
+    ]) == 0
+
+    ext = ws.load_manifest()["provenance"]["extraction"]
+    assert ext["model_id"] == "claude-sonnet-5-5" and ext["model_version"] == "2026-06"
+    assert ext["agent"] == "claude-code" and ext["harness"] == "claude-code-cli 2.0"
+    assert ext["skill_sha256"] == _sha(skill)
+    assert ext["prompt_sha256"] == hashlib.sha256(b"extract the survey").hexdigest()
+    assert ext["sampling"] == {"temperature": 0.2, "top_p": 0.9, "max_tokens": 8000}
+    assert ext["tokens"] == {"input": 1200, "output": 3400}
+    assert ext["started_at"] == "2026-12-02T10:00:00Z" and ext["finished_at"] == "2026-12-02T10:01:00Z"
+    # Recording must not clobber the later-stage provenance written by the pipeline.
+    assert "mapping" in ws.load_manifest()["provenance"]
+
+
+def test_missing_optional_provenance_fields_are_recorded_as_absent(completed_run, tmp_path):
+    ws = RunWorkspace.find(tmp_path / "run")
+    assert record_main(["--run-dir", str(ws.run_dir), "--model-id", "m1"]) == 0
+    ext = ws.load_manifest()["provenance"]["extraction"]
+    assert ext["model_id"] == "m1"
+    for key in ("model_version", "agent", "harness", "skill_sha256", "prompt_sha256",
+                "started_at", "finished_at"):
+        assert key in ext and ext[key] is None
+    assert ext["sampling"] == {"temperature": None, "top_p": None, "max_tokens": None}
+    assert ext["tokens"] == {"input": None, "output": None}
