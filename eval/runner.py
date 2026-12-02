@@ -101,9 +101,14 @@ def predicted_extractor(job: ExtractionJob) -> Optional[dict]:
     return None
 
 
+def _quote(value) -> str:
+    """Quote one argument for the shell `subprocess.run(shell=True)` uses: cmd.exe on Windows, sh elsewhere."""
+    return subprocess.list2cmdline([str(value)]) if sys.platform == "win32" else shlex.quote(str(value))
+
+
 def command_extractor(template: str) -> Extractor:
     def run(job: ExtractionJob) -> Optional[dict]:
-        q = {k: shlex.quote(str(v)) for k, v in {
+        q = {k: _quote(v) for k, v in {
             "doc_id": job.doc_id, "doc_dir": job.doc_dir, "source": job.source, "run_dir": job.run_dir,
             "out": job.out_path, "condition": job.condition["name"]}.items()}
         r = subprocess.run(template.format(**q), shell=True, capture_output=True, text=True, encoding="utf-8")
