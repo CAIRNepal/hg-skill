@@ -48,6 +48,15 @@ conditions' `systems/` and `results/` files are left alone; the rerun overwrites
 - `systems/<cond>/rep<k>/`: raw system outputs. `run.json`: configuration. `tables.md`, `tables.json`: T2 (main
   comparison), T3 (extraction by collection), T4 (identity under S and S-minus), T5 (ablation deltas vs Full).
 
+Per-document `derived` fields:
+
+- `success` is 1 when the document produced a SHACL-conformant, non-vacuous graph, the system output exists and the
+  run recorded no error. `failed` is 1 when there is an error or no output.
+- The Stage 5 diff gate is not a failure. If `hg run` stops there (Stages 2-4 finished, suspected duplicates found), the
+  document is scored normally, has no error, and gets `diff_gate_failed = 1` and `suspected_duplicates = n`
+  (`diff_gate_failed = 0` otherwise, for pipeline conditions). Any other non-zero exit is an error.
+- `hallucinated_rate` and `wrong_rate` are `null` when the system emitted no triples; the tables skip them.
+
 Statistics (`eval.tables`): per-document scores are averaged over repetitions, CIs are 95% bootstrap over
 documents (`eval.stats.compare`), and Holm correction (`eval.stats.compare_metrics`) covers the primary
 comparisons: Full vs B1 triple F1, and Full vs B1 false-merge rate under S-minus.

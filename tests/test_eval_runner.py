@@ -166,3 +166,35 @@ def test_pipeline_rerun_into_existing_out_does_not_hit_run_exists(tmp_path):
     assert main(argv) == 0 and main(argv) == 0
     full = json.loads((out / "results" / "Full.rep1.json").read_text())
     assert full["run"]["errors"] == {}
+
+
+DUP_EXTRACTOR = KG_EXTRACTOR.replace("Nyatapola Temple", "Pashupatinath Temple")
+
+
+def test_diff_gate_failure_is_recorded_separately_from_pipeline_failure(tmp_path):
+    ext = tmp_path / "dup_extractor.py"
+    ext.write_text(DUP_EXTRACTOR, encoding="utf-8")
+    out = tmp_path / "out"
+    rc = main(["eval", "run", "--out", str(out), "--extractor", f"{ext}:extract", "--resamples", "50",
+               "--benchmark", str(IDENT), "--conditions", "Full", "--reps", "1",
+               "--snapshot", str(IDENT / "snapshot.nt")])
+    assert rc == 0
+    res = json.loads((out / "results" / "Full.rep1.json").read_text())
+    d = res["documents"]["doc-101"]["derived"]
+    assert d["diff_gate_failed"] == 1.0 and d["suspected_duplicates"] >= 1   # duplicates were detected ...
+    assert d["failed"] == 0.0 and d["success"] == 1.0                        # ... but 02/03/04 completed and were scored
+    assert res["run"]["errors"] == {}
+
+
+def test_documents_without_triples_have_no_hallucination_or_wrong_rate(tmp_path):
+    bad = tmp_path / "boom_llm.py"
+    bad.write_text(FAILING_LLM, encoding="utf-8")
+    out = tmp_path / "out"
+    rc = main(["eval", "run", "--out", str(out), "--llm", f"{bad}:make", "--resamples", "50",
+               "--benchmark", str(TINY), "--conditions", "B0", "--reps", "1"])
+    assert rc == 0
+    res = json.loads((out / "results" / "B0.rep1.json").read_text())
+    d = res["documents"]["doc-001"]["derived"]
+    assert d["hallucinated_rate"] is None and d["wrong_rate"] is None
+    t2 = json.loads((out / "tables.json").read_text())["T2"]["B0"]["cells"]
+    assert t2["Hallucinated-triple rate"] is None                      # not a perfect 0.000
