@@ -104,3 +104,16 @@ def test_missing_system_document_scores_as_empty(tmp_path):
     m = score(tmp_path, system=sysdir)
     assert m["documents"]["doc-003"]["missing_system_output"] is True
     assert m["documents"]["doc-003"]["entity"]["relaxed"]["fn"] == 2
+
+
+def test_alignment_keeps_a_strong_pair_over_two_sub_threshold_pairs():
+    """Label-only weights (token Jaccard): w(A,P)=4/5=0.8, w(A,Q)=3/7~0.43, w(B,P)=2/5=0.4, w(B,Q)=0.
+    Both weak pairs are below THRESHOLD (0.5) and sum to 0.83 > 0.8, but only the strong A-P pair may be matched."""
+    sys.path.insert(0, str(REPO_ROOT))
+    from eval.align import Item, align
+
+    gold = [Item("A", "structures", "a b c d e"), Item("B", "structures", "a b y")]
+    pred = [Item("P", "structures", "a b c d"), Item("Q", "structures", "c d e z w")]
+    al = align(gold, pred)
+    assert [(p.gold.ref, p.pred.ref) for p in al.pairs] == [("A", "P")]
+    assert [g.ref for g in al.unmatched_gold] == ["B"] and [p.ref for p in al.unmatched_pred] == ["Q"]
