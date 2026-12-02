@@ -7,6 +7,7 @@ Commands:
   hg run     : End-to-end transformation from raw documents to validated graph & bundle
   hg diff    : Compare generated graph against local KG mirror (Stage 05)
   hg eval score : Score a system output against a gold benchmark
+  hg eval run   : Run conditions x repetitions over a split and write tables
   hg bundle  : Package validated run into contribution bundle (Stage 06)
 """
 import argparse
@@ -176,6 +177,27 @@ def cmd_eval_pool(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_eval_run(args: argparse.Namespace) -> int:
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    from eval import runner
+    from eval.gold import GoldError
+
+    try:
+        conds = [c.strip() for c in args.conditions.split(",") if c.strip()]
+        extractor = runner.resolve_extractor(args.extractor) if args.extractor else None
+        llm = runner.load_llm(args.llm) if args.llm else None
+        res = runner.run_experiment(
+            args.benchmark, args.out, conds, reps=args.reps, split=args.split, lock_test=args.lock_test,
+            extractor=extractor, llm=llm, snapshot=args.snapshot, seed=args.seed,
+            share=args.s_minus_share, resamples=args.resamples)
+    except (GoldError, FileNotFoundError, ValueError, AttributeError, ImportError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    print(f"Results in {res['out']}; tables: {res['tables']['markdown']}")
+    return 0
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     from hg.doctor import check_repo_layout
 
@@ -327,6 +349,22 @@ def build_parser() -> argparse.ArgumentParser:
     p_cmp.add_argument("--seed", type=int, default=0)
     p_cmp.add_argument("--out", default=None, help="Write report JSON here instead of stdout")
     p_cmp.set_defaults(func=cmd_eval_compare)
+    p_run_eval = eval_sub.add_parser("run", help="Run conditions x repetitions over a split; write results JSON and tables")
+    p_run_eval.add_argument("--benchmark", required=True, help="Benchmark directory with a splits.json (see eval/splits.py)")
+    p_run_eval.add_argument("--out", required=True, help="Output directory (results/, systems/, tables.md)")
+    p_run_eval.add_argument("--conditions", default="Full,B0,B1", help="Comma list of Full,B0,B1,A-noKG,A-noFeedback")
+    p_run_eval.add_argument("--reps", type=int, default=3, help="Repetitions per condition (default 3)")
+    p_run_eval.add_argument("--split", default="dev", choices=["dev", "validation", "test"])
+    p_run_eval.add_argument("--lock-test", action="store_true",
+                            help="Required to run the test split; run it once, after freezing on dev")
+    p_run_eval.add_argument("--extractor", default=None,
+                            help="Stage 1 extractor for pipeline conditions: module:attr | file.py:attr | cmd:<template> | predicted")
+    p_run_eval.add_argument("--llm", default=None, help="LLMClient for B0/B1: module:attr | file.py:attr")
+    p_run_eval.add_argument("--snapshot", default=None, help="Frozen KG snapshot (.nt/.ttl): Stage 5, B1 candidates, identity (S, S-minus)")
+    p_run_eval.add_argument("--seed", type=int, default=0, help="Seed for the S-minus draw and bootstrap (default 0)")
+    p_run_eval.add_argument("--s-minus-share", type=float, default=0.3, help="Share of in-KG gold entities removed for S-minus")
+    p_run_eval.add_argument("--resamples", type=int, default=10000, help="Bootstrap resamples (default 10000)")
+    p_run_eval.set_defaults(func=cmd_eval_run)
     p_pool = eval_sub.add_parser("pool", help="Pooling: blinded export of unmatched predictions / import of judgments")
     p_pool.add_argument("action", choices=["export", "import"])
     p_pool.add_argument("--gold", required=True, help="Benchmark directory, or one gold document directory")
