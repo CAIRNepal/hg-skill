@@ -33,6 +33,9 @@ STAGE_ARTIFACTS = {
     6: "06_contribution_bundle",
 }
 
+# Stage 1 provenance sidecar: hashed as an input of Stage 2 so that changing it marks later stages stale.
+EXTRACTION_PROVENANCE_FILE = "01_extraction_provenance.json"
+
 STAGE_NAMES = {
     0: "ingest",
     1: "extract",
@@ -412,6 +415,11 @@ class RunWorkspace:
         dest = self.run_dir / "archive" / f"artifacts.{stamp}"
         for idx in range(1, 7):
             p = self.artifact_path(idx)
+            if idx == 1:
+                sidecar = self.run_dir / EXTRACTION_PROVENANCE_FILE
+                if sidecar.exists():
+                    dest.mkdir(parents=True, exist_ok=True)
+                    os.replace(sidecar, dest / sidecar.name)
             if p.exists():
                 dest.mkdir(parents=True, exist_ok=True)
                 os.replace(p, dest / p.name)
@@ -702,6 +710,29 @@ class RunWorkspace:
         m = self.load_manifest()
         m.setdefault("provenance", {}).update(prov)
         self.save_manifest(m)
+
+    @_serialized
+    def record_extraction_provenance(self, fields: Dict[str, Any]) -> Dict[str, Any]:
+        """Record Stage 1 (LLM extraction) provenance in the manifest and the hashed sidecar file.
+
+        Absent optional fields are stored as None. Stage 2 hashes the sidecar as an input,
+        so a changed record makes later stages stale.
+        """
+        record = {
+            "model_id": None, "model_version": None, "agent": None, "harness": None,
+            "skill_sha256": None, "prompt_sha256": None,
+            "started_at": None, "finished_at": None,
+        }
+        record.update(fields)
+        record["sampling"] = {
+            "temperature": None, "top_p": None, "max_tokens": None, **(fields.get("sampling") or {})
+        }
+        record["tokens"] = {"input": None, "output": None, **(fields.get("tokens") or {})}
+        atomic_write_json(self.run_dir / EXTRACTION_PROVENANCE_FILE, record)
+        m = self.load_manifest()
+        m.setdefault("provenance", {})["extraction"] = record
+        self.save_manifest(m)
+        return record
 
     @_serialized
     def record_mirror(self, snapshot: Union[str, Path], verification: str) -> None:
