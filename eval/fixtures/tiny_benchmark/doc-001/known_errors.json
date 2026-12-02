@@ -1,2 +1,9 @@
-{"predicted": "predicted.json",
- "errors": ["structure name is 'Krishna Mandir, Patan' (partial label)", "invented place 'Kathmandu' (unsupported)"]}
+{
+  "predicted": "predicted.json",
+  "errors": [
+    "structure name is 'Krishna Mandir, Patan' (partial label)",
+    "invented place 'Kathmandu' (unsupported)",
+    "style 'Pagoda' predicted but not stated in the source (hallucination)",
+    "latest date bound '1705' is wrong (gold '1702')"
+  ]
+}

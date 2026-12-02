@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from eval import attr_date_rel
 from eval.align import Alignment, Item, align
 from eval.gold import GoldDocument, load_benchmark, load_gold
 from eval.system import SystemDocument, find_document_output, load_system_document, span_of
@@ -78,6 +79,7 @@ def score_document(gold: GoldDocument, system: SystemDocument | None) -> Documen
         "alignments": [{"gold": pr.gold.ref, "predicted": pr.pred.ref, "weight": round(pr.weight, 4),
                         "label_exact": pr.exact} for pr in al.pairs],
     }
+    res.metrics.update(attr_date_rel.compute(res))
     return res
 
 
@@ -93,7 +95,7 @@ def _aggregate_entity(results: list) -> dict:
 
 
 # metric family -> function(list[DocumentResult]) -> aggregate dict. Later tickets register here.
-AGGREGATORS = {"entity": _aggregate_entity}
+AGGREGATORS = {"entity": _aggregate_entity, **attr_date_rel.AGGREGATORS}
 
 
 def score_results(results: list) -> dict:
