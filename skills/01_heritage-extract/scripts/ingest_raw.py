@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Unified ingestion & living heritage preprocessor CLI for Stage 1 extraction.
 
-Ingests heterogeneous raw cultural heritage inputs (.pdf, .csv, .tsv, .xlsx, .json),
+Ingests heterogeneous raw cultural heritage inputs (.pdf, .txt, TEI-XML, .txt, .xml/.tei, .csv, .tsv, .xlsx, .json),
 normalizes OCR noise, and scans for living heritage vocabulary (Guthis, styles, eras)
 to prepare structured candidate payloads for LinkML Container extraction.
 
@@ -25,6 +25,7 @@ for d in (SCRIPTS_DIR, COMMON_DIR):
 
 from ingest_tabular import ingest_csv, ingest_excel, ingest_json
 from ingest_pdf import ingest_pdf
+from ingest_text import ingest_txt, ingest_tei
 from recognize_heritage import scan_text_for_heritage_entities
 
 # run_workspace lives in skills/common, which is put on sys.path above; it is required.
@@ -84,6 +85,21 @@ def process_raw_file(file_path: Path, max_words_per_chunk: int = 800) -> dict:
                 "heritage_tags": tags
             })
 
+    elif suffix in (".txt", ".xml", ".tei"):
+        raw_result = (ingest_txt if suffix == ".txt" else ingest_tei)(p, max_words_per_chunk=max_words_per_chunk)
+        metadata = {"source_file": raw_result["source_file"], "format": raw_result["format"]}
+        items = []
+        for ch in raw_result["chunks"]:
+            items.append({
+                "chunk_id": ch["chunk_id"],
+                "text": ch["text"],
+                "word_count": ch["word_count"],
+                "evidence_span": ch["evidence_span"],
+                "sensitivity": ch.get("sensitivity", "public"),
+                "license": ch.get("license", "CC-BY-4.0"),
+                "heritage_tags": scan_text_for_heritage_entities(ch["text"]),
+            })
+
     elif suffix in (".csv", ".tsv", ".xlsx", ".json"):
         if suffix in (".csv", ".tsv"):
             records, metadata = ingest_csv(p)
@@ -99,7 +115,7 @@ def process_raw_file(file_path: Path, max_words_per_chunk: int = 800) -> dict:
             items.append({**rec, "heritage_tags": tags})
 
     else:
-        raise ValueError(f"Unsupported file format '{suffix}'. Supported: .pdf, .csv, .tsv, .xlsx, .json")
+        raise ValueError(f"Unsupported file format '{suffix}'. Supported: .pdf, .txt, .xml/.tei (TEI-XML), .csv, .tsv, .xlsx, .json")
 
     # Aggregate discovered living heritage entities across all items
     total_guthis = sum(len(it.get("heritage_tags", {}).get("guthis", [])) for it in items)
@@ -144,14 +160,14 @@ def main():
             pass
 
     ap = argparse.ArgumentParser(description="Ingest and preprocess raw cultural heritage materials.")
-    ap.add_argument("input_file", help="Path to raw input file (.pdf, .csv, .tsv, .xlsx, .json)")
+    ap.add_argument("input_file", help="Path to raw input file (.pdf, .txt, .xml/.tei, .csv, .tsv, .xlsx, .json)")
     ap.add_argument("--out", default=None, help="Path to write preprocessed JSON payload")
     ap.add_argument("--run-dir", default=None, help="Path to pipeline run directory (auto-created if omitted and --out not set)")
     ap.add_argument("--force", action="store_true",
                     help="Re-initialise an existing run directory; its manifest is archived under archive/")
     ap.add_argument("--use-existing", action="store_true",
                     help="Ingest into an already-initialised run directory (used by the orchestrator)")
-    ap.add_argument("--chunk-size", type=int, default=800, help="Max words per chunk for PDF files")
+    ap.add_argument("--chunk-size", type=int, default=800, help="Max words per chunk for PDF, text and TEI files")
     args = ap.parse_args()
 
     # Determine if RunWorkspace should be used
