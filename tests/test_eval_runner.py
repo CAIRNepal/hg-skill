@@ -1,0 +1,86 @@
+"""`hg eval run` smoke tests (#74): stubbed LLM, `predicted` extractor, no network. Kept small: each
+pipeline document costs several mapper subprocesses."""
+import json
+import sys
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT / "src"))
+
+from hg.cli import main  # noqa: E402
+
+TINY = REPO_ROOT / "eval" / "fixtures" / "tiny_benchmark"
+IDENT = REPO_ROOT / "eval" / "fixtures" / "identity_benchmark"
+
+STUB = """
+PFX = ("@prefix heritageGraph: <https://cair-nepal.org/heritagegraph/> ."
+       " @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .")
+NL = chr(10)
+GOOD = (PFX.replace(" @prefix", NL + "@prefix") + NL
+        + 'heritageGraph:place-patan a heritageGraph:Place ; rdfs:label "Patan" .' + NL
+        + 'heritageGraph:struct-km a heritageGraph:ArchitecturalStructure ; rdfs:label "Krishna Mandir" ;' + NL
+        + '    heritageGraph:hasCurrentLocation heritageGraph:place-patan .' + NL)
+
+class Stub:
+    model_id = "stub"
+    settings = {"temperature": 0.0}
+    total_tokens = 0
+    def complete(self, prompt):
+        self.total_tokens += 10
+        return GOOD
+
+def make():
+    return Stub()
+"""
+
+
+def _run(tmp_path, *extra):
+    stub = tmp_path / "stub_llm.py"
+    stub.write_text(STUB, encoding="utf-8")
+    out = tmp_path / "out"
+    rc = main(["eval", "run", "--out", str(out), "--llm", f"{stub}:make", "--extractor", "predicted",
+               "--resamples", "50", *extra])
+    return rc, out
+
+
+def test_test_split_requires_lock_flag(tmp_path, capsys):
+    rc, out = _run(tmp_path, "--benchmark", str(TINY), "--split", "test", "--conditions", "B0", "--reps", "1")
+    assert rc == 1 and "--lock-test" in capsys.readouterr().err
+    assert not (out / "results").exists()
+    rc, out = _run(tmp_path, "--benchmark", str(TINY), "--split", "test", "--lock-test", "--conditions", "B0", "--reps", "1")
+    assert rc == 0
+    assert json.loads((out / "run.json").read_text())["docs"] == ["doc-003"]
+
+
+def test_llm_conditions_and_pipeline_write_results_and_tables(tmp_path):
+    rc, out = _run(tmp_path, "--benchmark", str(TINY), "--conditions", "Full,B0,B1", "--reps", "2")
+    assert rc == 0
+    for cond in ("Full", "B0", "B1"):
+        for rep in (1, 2):
+            r = json.loads((out / "results" / f"{cond}.rep{rep}.json").read_text())
+            assert set(r["documents"]) == {"doc-001", "doc-002"}     # the dev split only
+            assert "derived" in r["documents"]["doc-001"] and r["run"]["condition"] == cond
+    b0 = json.loads((out / "results" / "B0.rep1.json").read_text())
+    assert b0["documents"]["doc-001"]["derived"]["tokens"] == 10
+    full = json.loads((out / "results" / "Full.rep1.json").read_text())
+    assert full["documents"]["doc-001"]["triples"]["with_types"]["f1"] > b0["documents"]["doc-001"]["triples"]["with_types"]["f1"]
+    assert full["run"]["eval_condition"]["stage1_feedback"] is True
+    md = (out / "tables.md").read_text(encoding="utf-8")
+    for h in ("## T2 Main comparison", "## T3 Extraction by collection", "## T4 Identity", "## T5 Ablations"):
+        assert h in md
+    tables = json.loads((out / "tables.json").read_text())
+    assert set(tables["T2"]) == {"Full", "B0", "B1"}
+    assert "p_adjusted" in tables["primary"]["report"]["triples.with_types.f1"]      # Holm over the primary set
+    assert "derived.false_merge_rate_s_minus" in tables["primary"]["skipped"]        # no identity without a snapshot
+
+
+def test_identity_tables_and_ablation_deltas_with_snapshot(tmp_path):
+    rc, out = _run(tmp_path, "--benchmark", str(IDENT), "--conditions", "Full,A-noKG", "--reps", "1",
+                   "--snapshot", str(IDENT / "snapshot.nt"))
+    assert rc == 0
+    tables = json.loads((out / "tables.json").read_text())
+    assert set(tables["T4"]["Full"]) == {"S", "S_minus"}
+    assert set(tables["T5"]["A-noKG"]) >= {"triples.with_types.f1"}
+    noskg = json.loads((out / "results" / "A-noKG.rep1.json").read_text())
+    assert noskg["run"]["eval_condition"]["mirror"] is False
+    assert noskg["identity"]["S"]["correct_link"] == 0       # no KG to link to
