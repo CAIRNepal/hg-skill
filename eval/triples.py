@@ -144,27 +144,46 @@ def _skip(p, o) -> bool:
     return str(p) == DCT_IDENTIFIER or (isinstance(o, Literal) and str(o.datatype) == XSD_ANYURI)
 
 
+def _content_key(graph, node):
+    """URI-free identity of a non-core typed node (a time-span, say): its types and literal properties."""
+    from rdflib import Literal, RDF
+    parts = [("t", str(t)) for t in graph.objects(node, RDF.type)]
+    parts += [("l", str(p), _lit(o)) for p, o in graph.predicate_objects(node)
+              if isinstance(o, Literal) and not _skip(p, o)]
+    return "content:" + repr(sorted(parts, key=repr))
+
+
 def _content_triples(graph, node_map: dict, entity_nodes: set, rewrite: bool, accepted=None, gold_label=None):
-    """{(s, p, o): subject_is_aligned}. Entity URIs are rewritten to gold nodes when `rewrite`; system entities
-    without a gold counterpart are namespaced so they can never collide with a gold URI."""
-    from rdflib import URIRef
+    """{(s, p, o): subject_is_aligned}. Aligned entity URIs are rewritten to their gold nodes when `rewrite`;
+    unaligned system entities are namespaced so they can never collide with a gold URI; other typed nodes
+    (time-spans) are keyed by content on both sides, so a correct time-span matches whatever its URI."""
+    from rdflib import RDF, URIRef
+    typed = set(graph.subjects(RDF.type, None))
+    keys = {}
+
+    def node_key(n):
+        if n in node_map:
+            return str(node_map[n])
+        if n in entity_nodes:
+            return UNALIGNED + str(n) if rewrite else str(n)
+        if n in typed:
+            if n not in keys:
+                keys[n] = _content_key(graph, n)
+            return keys[n]
+        return str(n)
+
     rows = {}
     for s, p, o in graph:
         if _skip(p, o) or not isinstance(s, URIRef):
             continue
-        if not rewrite:
-            sk, aligned = str(s), True
-        elif s in node_map:
-            sk, aligned = str(node_map[s]), True
-        else:
-            sk, aligned = (UNALIGNED + str(s) if s in entity_nodes else str(s)), False
+        aligned = (s in node_map) if rewrite else (s in entity_nodes)
+        sk = node_key(s)
         if isinstance(o, URIRef):
-            ok = ("uri", str(node_map[o]) if o in node_map else
-                  UNALIGNED + str(o) if rewrite and o in entity_nodes else str(o))
+            ok = ("uri", node_key(o))
         else:
             ok = _lit(o)
             if rewrite and str(p) == RDFS_LABEL and s in node_map and fold(str(o)) in accepted[s]:
-                ok = _lit(o.__class__(gold_label[s], lang=o.language, datatype=o.datatype))      # an accepted alternative label stands for the gold label
+                ok = _lit(o.__class__(gold_label[s], lang=o.language, datatype=o.datatype))
         rows[(sk, str(p), ok)] = aligned
     return rows
 
@@ -231,7 +250,7 @@ def score_triples(gold: GoldDocument, system: SystemDocument | None, alignment: 
                            "predicted_class": sorted(s_t), "verdict": verdict})
     n = len(node_map)
 
-    gold_all = _content_triples(ggraph, {}, set(), False)
+    gold_all = _content_triples(ggraph, {}, set(gnodes), False)
     sys_all = _content_triples(sgraph, node_map, set(snodes), True, accepted, gold_label)
     aligned_subj = {str(g) for g in node_map.values()}
     g_al = {t for t in gold_all if t[0] in aligned_subj}
