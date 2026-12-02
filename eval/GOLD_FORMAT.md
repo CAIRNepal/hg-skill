@@ -31,6 +31,7 @@ A benchmark is a directory of document directories. Each document directory hold
 - `not_stated`: slots the source does not state; any predicted value is a hallucination.
 - `ambiguous.category`: one of `identity`, `type`, `date reading`, `attribution`, `OCR`.
 - `acceptable_alternatives`: slot -> accepted alternative values.
+- `pooled`: provenance of an entity added by pooling (`eval.pooling`): `item_id`, `seed`, `systems` that predicted it. Informational; scoring ignores it.
 - Unknown keys are errors.
 
 ## Reference graph
