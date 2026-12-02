@@ -22,7 +22,7 @@ CORE_COLLECTIONS = (
 )
 AMBIGUITY_CATEGORIES = ("identity", "type", "date reading", "attribution", "OCR")
 IDENTITY_KEYS = ("kg_uri", "external_id", "nil")
-ENTITY_KEYS = {"identity", "optional", "not_stated", "ambiguous", "acceptable_alternatives"}
+ENTITY_KEYS = {"identity", "optional", "not_stated", "ambiguous", "acceptable_alternatives", "pooled"}
 
 
 class GoldError(ValueError):
