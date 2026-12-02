@@ -6,6 +6,7 @@ Commands:
   hg doctor  : Non-blocking diagnostic checks for environment, dependencies, and network
   hg run     : End-to-end transformation from raw documents to validated graph & bundle
   hg diff    : Compare generated graph against local KG mirror (Stage 05)
+  hg eval score : Score a system output against a gold benchmark
   hg bundle  : Package validated run into contribution bundle (Stage 06)
 """
 import argparse
@@ -95,6 +96,27 @@ def cmd_bundle(args: argparse.Namespace) -> int:
         argv.extend(["--run-id", args.run_id])
 
     return bundle_main(argv)
+
+
+def cmd_eval_score(args: argparse.Namespace) -> int:
+    import json
+
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    from eval.gold import GoldError
+    from eval.score import score_path
+
+    try:
+        metrics = score_path(args.gold, args.system)
+    except (GoldError, FileNotFoundError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    text = json.dumps(metrics, indent=2, ensure_ascii=False)
+    if args.out:
+        Path(args.out).write_text(text + "\n", encoding="utf-8")
+    else:
+        print(text)
+    return 0
 
 
 def cmd_run(args: argparse.Namespace) -> int:
@@ -223,6 +245,17 @@ def build_parser() -> argparse.ArgumentParser:
     p_bundle.add_argument("--out", default=None, help="Output contribution bundle directory")
     p_bundle.add_argument("--run-id", default=None, help="Override contribution run ID")
     p_bundle.set_defaults(func=cmd_bundle)
+
+    # hg eval
+    p_eval = subparsers.add_parser("eval", help="Evaluation harness commands")
+    eval_sub = p_eval.add_subparsers(dest="eval_command")
+    p_score = eval_sub.add_parser("score", help="Score a system output against a gold benchmark (metrics JSON)")
+    p_score.add_argument("--gold", required=True, help="Benchmark directory, or one gold document directory")
+    p_score.add_argument("--system", required=True,
+                         help="System output: per-document run dirs / .ttl / Container JSON under a root, or one of them")
+    p_score.add_argument("--out", default=None, help="Write metrics JSON here instead of stdout")
+    p_score.set_defaults(func=cmd_eval_score)
+    p_eval.set_defaults(func=lambda a: (p_eval.print_help(), 1)[1])
 
     return parser
 
