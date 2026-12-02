@@ -18,10 +18,12 @@ from __future__ import annotations
 import hashlib
 import json
 import random
+import shutil
+import tempfile
 from pathlib import Path
 
 from eval.align import fold
-from eval.gold import GoldError, load_benchmark, load_gold
+from eval.gold import CORE_COLLECTIONS, GoldError, load_benchmark, load_gold
 from eval.score import score_documents
 
 SCHEMA_VERSION = "1"
@@ -84,6 +86,8 @@ def import_pool(gold, adjudication: dict, key: dict | None = None) -> dict:
                 problems.append(f"{i['item_id']}: unknown document '{i.get('doc_id')}'")
             if not i.get("evidence_span"):
                 problems.append(f"{i['item_id']}: supported item has no evidence_span, cannot enter the gold")
+            if i.get("collection") not in CORE_COLLECTIONS:
+                problems.append(f"{i['item_id']}: collection {i.get('collection')!r} is not one of {list(CORE_COLLECTIONS)}")
     if problems:
         raise GoldError(problems)
     seed = adjudication.get("seed")
@@ -110,8 +114,15 @@ def import_pool(gold, adjudication: dict, key: dict | None = None) -> dict:
                 "identity": {"nil": True, "cluster_id": "cl-" + i["item_id"]},
                 "pooled": {"item_id": i["item_id"], "seed": seed, "systems": systems}}
             summary["added"].append(i["item_id"])
+    # Validate every updated document in a scratch copy first: nothing is written unless all of them load.
+    with tempfile.TemporaryDirectory(prefix="hg-pool-") as tmp:
+        for doc_id, doc in touched.items():
+            scratch = Path(tmp) / doc_id
+            shutil.copytree(doc["dir"], scratch)
+            _write_json(scratch / "gold.json", doc["container"])
+            _write_json(scratch / "sidecar.json", doc["sidecar"])
+            load_gold(scratch)
     for doc in touched.values():
         _write_json(doc["dir"] / "gold.json", doc["container"])
         _write_json(doc["dir"] / "sidecar.json", doc["sidecar"])
-        load_gold(doc["dir"])      # validate the updated gold
     return summary
