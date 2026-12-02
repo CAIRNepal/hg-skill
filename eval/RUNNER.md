@@ -34,6 +34,12 @@ To attach a real agent, write a wrapper that starts it on `job.source` with the 
 `stage1_feedback` flag), never shows it `gold.json`, and moves the final Container to `job.out_path`.
 `job.condition` and `job.repetition` identify the arm and repetition.
 
+## Reruns into an existing `--out`
+
+Each condition x repetition starts by deleting `systems/<cond>/rep<k>/`, so a rerun never trips over existing run
+directories and a document that fails this time is never scored from a previous run's output. Other
+conditions' `systems/` and `results/` files are left alone; the rerun overwrites its own `results/<cond>.rep<k>.json`.
+
 ## Outputs
 
 - `results/<cond>.rep<k>.json`: a superset of `hg eval score` output (usable with `hg eval compare`), plus `run`

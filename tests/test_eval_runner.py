@@ -128,3 +128,41 @@ def test_command_extractor_handles_paths_with_spaces(tmp_path):
     ext = resolve_extractor(f'cmd:"{sys.executable}" "{script}" {{out}} {{source}} {{doc_id}}')
     ext(job)
     assert out.read_text(encoding="utf-8") == f"{spaced / 'source file.txt'}|doc-001"
+
+
+FAILING_LLM = """
+class Boom:
+    model_id = "boom"
+    settings = {}
+    def complete(self, prompt):
+        raise RuntimeError("llm down")
+
+def make():
+    return Boom()
+"""
+
+
+def test_rerun_into_existing_out_starts_clean(tmp_path):
+    rc, out = _run(tmp_path, "--benchmark", str(TINY), "--conditions", "B0", "--reps", "1")
+    assert rc == 0
+    # Same --out again with a failing LLM: B0 documents must not be scored from the previous run's .ttl.
+    bad = tmp_path / "boom_llm.py"
+    bad.write_text(FAILING_LLM, encoding="utf-8")
+    rc = main(["eval", "run", "--out", str(out), "--llm", f"{bad}:make", "--resamples", "50",
+               "--benchmark", str(TINY), "--conditions", "B0", "--reps", "1"])
+    assert rc == 0
+    b0 = json.loads((out / "results" / "B0.rep1.json").read_text())
+    assert set(b0["run"]["errors"]) == {"doc-001", "doc-002"}
+    assert b0["documents"]["doc-001"]["derived"]["failed"] == 1.0
+    assert b0["documents"]["doc-001"]["triples"]["with_types"]["f1"] == 0.0     # not the stale first-run graph
+
+
+def test_pipeline_rerun_into_existing_out_does_not_hit_run_exists(tmp_path):
+    ext = tmp_path / "kg_extractor.py"
+    ext.write_text(KG_EXTRACTOR, encoding="utf-8")
+    out = tmp_path / "out"
+    argv = ["eval", "run", "--out", str(out), "--extractor", f"{ext}:extract", "--resamples", "50",
+            "--benchmark", str(IDENT), "--conditions", "Full", "--reps", "1"]
+    assert main(argv) == 0 and main(argv) == 0
+    full = json.loads((out / "results" / "Full.rep1.json").read_text())
+    assert full["run"]["errors"] == {}
