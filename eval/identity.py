@@ -118,14 +118,16 @@ def _record_by_id(container: dict) -> dict:
             if isinstance(r, dict)}
 
 
-def _condition(res, mirror: OxigraphMirror) -> dict:
-    """Identity counts for one document under one snapshot."""
+def _condition(res, mirror: OxigraphMirror, resolve_mirror: OxigraphMirror | None = None) -> dict:
+    """Identity counts for one document under one snapshot.
+
+    `mirror` defines the truth; `resolve_mirror` (default: the same) is what the system may resolve against."""
     c = _empty()
     sysdoc = res.system
     if sysdoc is None or sysdoc.container is None:
         return {**_rates(c), "evaluated_system": False}
     with tempfile.TemporaryDirectory() as td:
-        resolved, queue, report = _stage2_and_5(sysdoc.container, mirror, Path(td))
+        resolved, queue, report = _stage2_and_5(sysdoc.container, resolve_mirror or mirror, Path(td))
     by_id = _record_by_id(resolved)
     queued = {str(q.get("id")) for q in queue}
     suspected = {d["uri"] for d in report["suspected_duplicates"]}
@@ -173,20 +175,22 @@ def _condition(res, mirror: OxigraphMirror) -> dict:
     return {**_rates(c), "evaluated_system": True, "entities": entities}
 
 
-def attach_identity(results: list, snapshot, seed: int = 0, share: float = 0.3) -> None:
+def attach_identity(results: list, snapshot, seed: int = 0, share: float = 0.3, use_kg: bool = True) -> None:
     """Fill `res.metrics["identity"]` for every document under S and S-minus.
 
     The S-minus draw is made once over the gold in-KG entities of the whole benchmark.
+    `use_kg=False` (A-noKG): truth still comes from S / S-minus, but the system resolves against an empty KG.
     """
     snapshot = Path(snapshot)
     s_mirror = OxigraphMirror(snapshot)
     in_kg = sorted({e.kg_uri for r in results for e in r.gold.entities if e.kg_uri and not e.optional
                     and s_mirror.check_exact_uri(e.kg_uri)})
     m_mirror, removed = build_s_minus(snapshot, in_kg, share, seed)
+    empty = None if use_kg else OxigraphMirror()
     for res in results:
         res.metrics["identity"] = {
-            "S": _condition(res, s_mirror),
-            "S_minus": _condition(res, m_mirror),
+            "S": _condition(res, s_mirror, empty),
+            "S_minus": _condition(res, m_mirror, empty),
             "s_minus": {"seed": seed, "share": share, "removed": removed},
         }
 
