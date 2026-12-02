@@ -560,7 +560,7 @@ def main(argv: Optional[List[str]] = None):
         if args.mirror:
             stage_meta["mirror"] = str(args.mirror)
 
-    stage_cm = ws.stage(2, "resolve", stage_meta, inputs=[extracted_path]) if ws else nullcontext(SimpleNamespace(metrics={}, outputs=[], status="success", error=None))
+    stage_cm = ws.stage(2, "resolve", stage_meta, inputs=[extracted_path, ws.run_dir / "01_extraction_provenance.json"]) if ws else nullcontext(SimpleNamespace(metrics={}, outputs=[], status="success", error=None))
     with stage_cm as st:
         with open(extracted_path, "r", encoding="utf-8") as f:
             data = json.load(f)
