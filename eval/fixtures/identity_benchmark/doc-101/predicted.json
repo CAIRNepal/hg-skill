@@ -1,0 +1,30 @@
+{
+  "id": "heritageGraph:batch-pred-101",
+  "places": [
+    {
+      "id": "heritageGraph:pred-bhaktapur",
+      "name": "Bhaktapur",
+      "evidence_span": {
+        "page_number": 1,
+        "paragraph_span": [
+          1,
+          1
+        ]
+      }
+    }
+  ],
+  "structures": [
+    {
+      "id": "heritageGraph:pred-nyatapola",
+      "name": "Nyatapola Temple",
+      "evidence_span": {
+        "page_number": 1,
+        "paragraph_span": [
+          1,
+          1
+        ]
+      },
+      "existence_status": "Extant"
+    }
+  ]
+}
