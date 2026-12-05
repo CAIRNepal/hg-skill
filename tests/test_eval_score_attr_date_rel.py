@@ -76,3 +76,68 @@ def test_relation_prf(metrics):
     assert (mi["tp"], mi["fp"], mi["fn"]) == (1, 1, 2)
     assert mi["precision"] == approx(0.5)
     assert mi["recall"] == approx(1 / 3)
+
+
+SPAN = {"page_number": 1, "paragraph_span": [1, 1]}
+EQ_GOLD = {
+    "id": "heritageGraph:batch-eq",
+    "places": [{"id": "heritageGraph:place-patan", "name": "Patan", "evidence_span": SPAN}],
+    "structures": [{"id": "heritageGraph:struct-km", "name": "Krishna Mandir", "existence_status": "Extant",
+                    "has_architectural_style": "Shikhara", "has_current_location": "heritageGraph:place-patan",
+                    "evidence_span": SPAN}],
+    "historical_events": [{"id": "heritageGraph:ev-cons", "name": "Consecration of Krishna Mandir",
+                           "took_place_at": "heritageGraph:place-patan",
+                           "architectural_structures": "heritageGraph:struct-km",
+                           "has_timespan": "heritageGraph:ts-cons", "evidence_span": SPAN}],
+    "time_spans": [{"id": "heritageGraph:ts-cons", "date_earliest": "1637-01-01T00:00:00",
+                    "date_latest": "1637-12-31T23:59:59"}],
+}
+EQ_PRED = {   # different ids; wrong style; one relation on the wrong slot; latest bound off by a year
+    "id": "heritageGraph:batch-eq-pred",
+    "places": [{"id": "heritageGraph:p1", "name": "Patan", "evidence_span": SPAN}],
+    "structures": [{"id": "heritageGraph:s1", "name": "Krishna Mandir", "existence_status": "Extant",
+                    "has_architectural_style": "Pagoda", "has_current_location": "heritageGraph:p1",
+                    "evidence_span": SPAN}],
+    "historical_events": [{"id": "heritageGraph:e1", "name": "Consecration of Krishna Mandir",
+                           "used": "heritageGraph:p1", "architectural_structures": "heritageGraph:s1",
+                           "has_timespan": "heritageGraph:t1", "evidence_span": SPAN}],
+    "time_spans": [{"id": "heritageGraph:t1", "date_earliest": "1637-01-01T00:00:00",
+                    "date_latest": "1638-12-31T23:59:59"}],
+}
+
+
+def test_container_json_and_its_mapped_turtle_score_the_same(tmp_path):
+    """Attribute, relation and date scores must not depend on whether a prediction arrives as Container JSON or as
+    the Turtle the Stage 3 mapper makes of it (records are rebuilt from the graph by inverting the mapping)."""
+    import yaml
+    sys.path.insert(0, str(REPO_ROOT / "skills" / "03_heritage-rdf-mapper" / "scripts"))
+    from map_to_rdf import Mapper
+
+    bench = tmp_path / "bench" / "doc-eq"
+    bench.mkdir(parents=True)
+    (bench / "gold.json").write_text(json.dumps(EQ_GOLD), encoding="utf-8")
+    ents = ["heritageGraph:place-patan", "heritageGraph:struct-km", "heritageGraph:ev-cons"]
+    (bench / "sidecar.json").write_text(json.dumps({"doc_id": "doc-eq", "entities": {
+        e: {"identity": {"nil": True, "cluster_id": e}} for e in ents}}), encoding="utf-8")
+    js = tmp_path / "pred.json"
+    js.write_text(json.dumps(EQ_PRED), encoding="utf-8")
+    mapping = yaml.safe_load((REPO_ROOT / "skills" / "03_heritage-rdf-mapper" / "assets" / "mappings"
+                              / "heritagegraph.yaml").read_text(encoding="utf-8"))
+    m = Mapper(mapping, "https://example.org/heritage/")
+    m.map_container(EQ_PRED)
+    ttl = tmp_path / "pred.ttl"
+    m.g.serialize(destination=str(ttl), format="turtle")
+
+    def run(system, name):
+        out = tmp_path / name
+        assert main(["eval", "score", "--gold", str(bench), "--system", str(system), "--out", str(out)]) == 0
+        return json.loads(out.read_text(encoding="utf-8"))
+
+    a, b = run(js, "json.json"), run(ttl, "ttl.json")
+    for fam in ("attribute", "relation", "date"):
+        assert a[fam] == b[fam], fam
+    assert (a["attribute"]["micro"]["correct"], a["attribute"]["micro"]["total"]) == (4, 5)   # names x3, status; style wrong
+    rel = a["relation"]["micro"]
+    assert (rel["tp"], rel["fp"], rel["fn"]) == (2, 1, 1)        # took_place_at emitted on the wrong slot (`used`)
+    d = a["date"]["micro"]
+    assert (d["gold_dates"], d["bounds_exact_correct"], d["bounds_total"]) == (1, 1, 2)

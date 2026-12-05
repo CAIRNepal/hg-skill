@@ -10,8 +10,17 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 
-THRESHOLD = 0.5       # minimum pair weight; set on dev and frozen
+THRESHOLD = 0.5       # minimum pair weight (inclusive); tune with eval/tune_threshold.py on dev, then freeze
 LABEL_WEIGHT = 0.7    # remainder is evidence-span overlap (when both spans are known)
+GENERIC_WEIGHT = 0.25  # weight of a generic heritage token in the label Jaccard (distinctive tokens weigh 1)
+# Words that name a kind of site rather than a site: sharing only these must not make two labels look alike
+# ("Ram Temple, Patan" vs "Ram Temple, Kathmandu"). Compared after fold().
+GENERIC_TOKENS = frozenset({
+    "temple", "temples", "mandir", "mandira", "mandal", "shrine", "guthi", "jatra", "yatra", "chaitya", "stupa",
+    "square", "durbar", "tole", "tol", "bahal", "bahil", "baha", "bahi", "vihara", "vihar", "ghat", "pokhari",
+    "hiti", "dhara", "palace", "festival", "puja", "the", "of", "and",
+    "मन्दिर", "मंदिर", "गुठी", "जात्रा", "यात्रा", "चैत्य", "स्तूप", "टोल", "दरबार", "बहाल", "बही", "घाट",
+})
 
 
 @dataclass
@@ -25,23 +34,44 @@ class Item:
     record: dict = field(default_factory=dict)
 
 
+def _is_latin(ch: str) -> bool:
+    return unicodedata.name(ch, "").startswith("LATIN")
+
+
 def fold(text: str) -> str:
-    """Case-, accent- and punctuation-folded, whitespace-collapsed label."""
-    s = unicodedata.normalize("NFKD", text or "")
-    s = "".join(c for c in s if not unicodedata.combining(c)).casefold()
-    s = re.sub(r"[^\w\s]", " ", s)
+    """Case-, Latin-accent- and punctuation-folded, whitespace-collapsed label (NFC).
+
+    Combining marks are dropped only when they sit on a Latin letter (so "Pāṭan" folds to "patan"); the vowel
+    signs and viramas of Indic scripts (Mn/Mc) are kept, so a Devanagari word stays one token. Anything that is
+    not a letter, mark, number or underscore becomes a space."""
+    out, base_latin = [], False
+    for c in unicodedata.normalize("NFD", text or ""):
+        if unicodedata.combining(c) or unicodedata.category(c) in ("Mn", "Mc", "Me"):
+            if not base_latin:
+                out.append(c)
+            continue
+        base_latin = _is_latin(c)
+        out.append(c)
+    s = unicodedata.normalize("NFC", "".join(out)).casefold()
+    s = "".join(c if unicodedata.category(c)[0] in "LMN" or c == "_" else " " for c in s)
     return " ".join(s.split())
 
 
+def _token_weight(t: str) -> float:
+    return GENERIC_WEIGHT if t in GENERIC_TOKENS else 1.0
+
+
 def _label_sim(a: str, b: str) -> float:
+    """Weighted token Jaccard: generic heritage words (GENERIC_TOKENS) count GENERIC_WEIGHT, others 1."""
     ta, tb = set(fold(a).split()), set(fold(b).split())
     if not ta or not tb:
         return 0.0
-    return len(ta & tb) / len(ta | tb)
+    union = sum(_token_weight(t) for t in ta | tb)
+    return sum(_token_weight(t) for t in ta & tb) / union
 
 
 def label_similarity(gold: Item, pred: Item) -> float:
-    """Token Jaccard on folded labels, best over the gold label and its acceptable alternatives."""
+    """Weighted token Jaccard on folded labels, best over the gold label and its acceptable alternatives."""
     return max(_label_sim(g, pred.label) for g in (gold.label, *gold.alt_labels))
 
 

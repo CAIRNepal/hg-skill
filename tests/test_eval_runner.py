@@ -4,6 +4,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
@@ -88,6 +90,8 @@ def test_identity_tables_and_ablation_deltas_with_snapshot(tmp_path):
 
 KG_EXTRACTOR = """
 import json
+
+import pytest
 
 def extract(job):
     job.out_path.write_text(json.dumps({
@@ -198,3 +202,50 @@ def test_documents_without_triples_have_no_hallucination_or_wrong_rate(tmp_path)
     assert d["hallucinated_rate"] is None and d["wrong_rate"] is None
     t2 = json.loads((out / "tables.json").read_text())["T2"]["B0"]["cells"]
     assert t2["Hallucinated-triple rate"] is None                      # not a perfect 0.000
+
+
+PROV_EXTRACTOR = KG_EXTRACTOR + """
+    from run_workspace import RunWorkspace
+    RunWorkspace.find(job.run_dir).record_extraction_provenance(
+        {"model_id": "agent-model", "model_version": "2026-01", "sampling": {"temperature": 0.2}})
+"""
+
+
+def test_run_json_records_stage1_provenance_and_llm_seed(tmp_path):
+    ext = tmp_path / "prov_extractor.py"
+    ext.write_text(PROV_EXTRACTOR, encoding="utf-8")
+    stub = tmp_path / "seeded_llm.py"
+    stub.write_text(STUB.replace('settings = {"temperature": 0.0}', 'settings = {"temperature": 0.0}\n    seed = 7'),
+                    encoding="utf-8")
+    out = tmp_path / "out"
+    rc = main(["eval", "run", "--out", str(out), "--extractor", f"{ext}:extract", "--llm", f"{stub}:make",
+               "--resamples", "50", "--benchmark", str(IDENT), "--conditions", "Full,B0", "--reps", "1"])
+    assert rc == 0
+    meta = json.loads((out / "run.json").read_text())
+    assert meta["llm"]["seed"] == 7
+    prov = meta["extraction_provenance"]["Full"]["rep1"]
+    assert set(prov) == {"doc-101", "doc-102"}
+    assert prov["doc-101"]["model_id"] == "agent-model" and prov["doc-101"]["sampling"]["temperature"] == 0.2
+    assert "B0" not in meta["extraction_provenance"]
+    res = json.loads((out / "results" / "Full.rep1.json").read_text())
+    assert res["run"]["extraction_provenance"]["doc-102"]["model_version"] == "2026-01"
+
+
+def test_t2_headline_is_micro_and_counts_failed_or_empty_documents(tmp_path):
+    bad = tmp_path / "boom_llm.py"
+    bad.write_text(FAILING_LLM, encoding="utf-8")
+    rc, out = _run(tmp_path, "--benchmark", str(TINY), "--conditions", "Full,B0", "--reps", "1")
+    assert rc == 0
+    tables = json.loads((out / "tables.json").read_text())
+    full = json.loads((out / "results" / "Full.rep1.json").read_text())
+    cells = tables["T2"]["Full"]["cells"]
+    assert cells["Triple F1"]["mean"] == pytest.approx(full["triples"]["with_types"]["micro"]["f1"])
+    assert cells["Triple F1 (macro)"]["mean"] == pytest.approx(full["triples"]["with_types"]["macro"]["f1"])
+    # Full fails both tiny documents at Stage 1 (the fixture containers carry evidence_span / time-span text,
+    # which the extraction schema rejects); the column must count those failures, not hide them.
+    assert cells["Failed or empty docs"]["mean"] == len(full["run"]["errors"]) == 2
+    rc = main(["eval", "run", "--out", str(out), "--llm", f"{bad}:make", "--resamples", "50",
+               "--benchmark", str(TINY), "--conditions", "B0", "--reps", "1"])
+    b0 = json.loads((out / "tables.json").read_text())["T2"]["B0"]["cells"]
+    assert b0["Failed or empty docs"]["mean"] == 2                    # both dev documents, shown, not skipped
+    assert "Failed or empty docs" in (out / "tables.md").read_text(encoding="utf-8")

@@ -21,6 +21,11 @@ external_id counts as NIL for the KG, because batch mode never links to external
   review queue   rate = queued / evaluated; a queued entity "needed a human" when its gold is in the
                  snapshot (a split to repair) or its gold identity is flagged ambiguous
 Gold entities the extraction missed (unaligned) are skipped: that is an extraction error (E1).
+Stage 2 resolution status: only `linked` is a link. `local` and `ambiguous` (several mirror or gazetteer
+candidates, staged for review with a locally minted uri) are both "minted"; `ambiguous` is also counted.
+Turtle-only systems (B0/B1) have no resolution records, so they are not scored here: that would need reading
+identity decisions from the graph (a subject that is a snapshot URI, or owl:sameAs / skos:exactMatch to one)
+instead of re-running Stage 2.
 """
 from __future__ import annotations
 
@@ -44,7 +49,7 @@ from eval.score import AGGREGATORS, prf  # noqa: E402
 from hg.mirror import OxigraphMirror  # noqa: E402
 
 COUNT_KEYS = ("evaluated", "n_in_kg", "correct_link", "false_merge", "false_split", "nil_tp", "nil_fp", "nil_fn",
-              "gate_tp", "gate_fp", "gate_fn", "queued", "needed", "unaligned_gold")
+              "gate_tp", "gate_fp", "gate_fn", "queued", "needed", "unaligned_gold", "ambiguous")
 
 
 def _quads_about(store, uri: str) -> list:
@@ -140,7 +145,9 @@ def _condition(res, mirror: OxigraphMirror, resolve_mirror: OxigraphMirror | Non
             continue
         rec = by_id.get(pr.pred.ref) or {}
         r = rec.get("resolution") or {}
-        linked = r.get("uri") if r.get("status") == "linked" else None
+        status = r.get("status") or ("linked" if r.get("uri") else "local")   # the Stage 3 mapper's default
+        linked = r.get("uri") if status == "linked" else None     # local / ambiguous: minted, not linked
+        c["ambiguous"] += status == "ambiguous"
         truth = g.kg_uri if g.kg_uri and mirror.check_exact_uri(g.kg_uri) else None
         subject = OxigraphMirror.expand_uri(str(rec.get("id", "")))
         c["evaluated"] += 1
@@ -166,7 +173,7 @@ def _condition(res, mirror: OxigraphMirror, resolve_mirror: OxigraphMirror | Non
         if str(pr.pred.ref) in queued:
             c["queued"] += 1
             c["needed"] += truth is not None or (g.ambiguous or {}).get("category") == "identity"
-        if not linked:
+        if not linked and r.get("uri"):        # no resolution record: no minted URI to share
             prior = minted_by_uri.setdefault(r.get("uri"), g.cluster_id)
             if prior != g.cluster_id and kind != "false_merge":   # two clusters collapsed into one minted entity
                 c["false_merge"] += 1

@@ -1,4 +1,4 @@
-# ADR-0004: Interactive Human-in-the-Loop Entity Resolution and Staged Review Queue
+# ADR-0006: Interactive Human-in-the-Loop Entity Resolution and Staged Review Queue
 
 ## Status
 Accepted

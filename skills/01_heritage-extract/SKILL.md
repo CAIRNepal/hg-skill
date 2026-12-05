@@ -44,7 +44,11 @@ Accuracy takes absolute precedence over completeness: downstream stages mint URI
 - **Verbatim Fidelity**: Copy names and labels exactly as written. Disambiguating text (century, role, caste, context) goes into `note` or `description`. Never normalize or translate indigenous terms.
 - **Dual Date Representation**:
   - `text` / `note`: Date string as written (e.g., `"c. 1702 CE"`, `"NS 822"`).
-  - Conservative ISO bounds (`YYYY`, `YYYY-MM`, `YYYY-MM-DD`, negative for BCE). Populate only when verifiable from the source text.
+  - Bounds (`date_earliest`, `date_latest` on a `time_spans` entry) come **only** from the converter, never from your own arithmetic. A year of Nepal Sambat, Vikram Sambat or Shaka spans two CE years, so the bounds are an interval:
+    ```bash
+    python skills/01_heritage-extract/scripts/calendar_convert.py "NS 822"
+    ```
+    Copy its `date_earliest`, `date_latest` and `date_precision` into the time span and link the era's `calendar_system`. If it exits 1 (no era written, a regnal date, "in the reign of ..."), record the text only and leave the bounds empty. Never assume a bare year is CE: in Nepali sources it is often VS.
 - **Referential Integrity**: Cross-references (e.g. `has_current_location`, `managed_by_guthi`, `was_produced_by_event`) must resolve to declared entity IDs within the container or canonical URIs.
 - **Edge Cases**: For OCR noise, complex attribution language, lots, or conflicting records, consult [references/edge-cases.md](references/edge-cases.md).
 

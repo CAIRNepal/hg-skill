@@ -104,7 +104,7 @@ def test_interactive_candidate_choice(temp_run_env, monkeypatch):
     ws.artifact_path(1).write_text(json.dumps(extracted_data), encoding="utf-8")
 
     # Mock candidate search to return a mock candidate
-    def mock_fetch_candidates(label, kind, context="", gazetteers_dir=None, query_network=True):
+    def mock_fetch_candidates(label, kind, context="", gazetteers_dir=None, query_network=True, **_):
         return [{
             "uri": "http://www.wikidata.org/entity/Q11111",
             "source": "wikidata",
@@ -192,7 +192,7 @@ def test_interactive_graded_match_and_gazetteer_persistence(temp_run_env, monkey
     ws.artifact_path(1).write_text(json.dumps(extracted_data), encoding="utf-8")
 
     # Mock candidate search to return a mock candidate
-    def mock_fetch_candidates(label, kind, context="", gazetteers_dir=None, query_network=True):
+    def mock_fetch_candidates(label, kind, context="", gazetteers_dir=None, query_network=True, **_):
         return [{
             "uri": "http://vocab.getty.edu/aat/300007595",
             "source": "getty-aat",

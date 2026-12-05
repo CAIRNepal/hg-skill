@@ -300,5 +300,7 @@ CI runs on Linux and Windows for every pull request: `hg doctor`, the mapping dr
   - [ADR-0003](docs/adr/0003-structured-pipeline-runs-and-manifest.md) run workspaces and the manifest
   - [ADR-0004](docs/adr/0004-native-heritagegraph-output.md) native HeritageGraph output
   - [ADR-0005](docs/adr/0005-yarrrml-rml-interoperability-and-pipeline-boundary.md) YARRRML/RML interoperability
+  - [ADR-0006](docs/adr/0006-interactive-entity-resolution-and-review-queue.md) interactive resolution and the review queue
+  - [ADR-0007](docs/adr/0007-stage2-owns-entity-identity.md) Stage 2 owns entity identity (reuse before mint)
 - [`docs/spec-local-kg-mirror-pyoxigraph-contributions.md`](docs/spec-local-kg-mirror-pyoxigraph-contributions.md): the KG mirror and contribution design
 - [HeritageGraph ontology documentation](https://cairnepal.github.io/heritagegraphontology/)

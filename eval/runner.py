@@ -18,9 +18,15 @@ An Extractor is `fn(job: ExtractionJob) -> dict | None`; it writes `job.out_path
 with the Stage 1 skill, points it at `job.run_dir` (its `validate_extraction.py --run-dir` calls then
 honour the A-noFeedback condition from the manifest) and moves the final Container to `job.out_path`.
 An LLMClient may expose a cumulative `total_tokens` attribute; the runner records per-document deltas.
+An LLMClient may also expose `seed` (or `settings["seed"]`); it is recorded in run.json as `llm.seed`.
+
+Stage 1 provenance: when an extractor records it (skills/01_heritage-extract/scripts/record_extraction_provenance.py
+writes `01_extraction_provenance.json` in the run directory: model id/version, agent, skill/prompt hashes,
+sampling, tokens), the runner copies it into run.json under `extraction_provenance.<cond>.rep<k>.<doc>` and into
+each result's `run.extraction_provenance`.
 
 Outputs under --out:
-  run.json                           configuration, split, documents
+  run.json                           configuration, split, documents, LLM settings and seed, Stage 1 provenance
   results/<cond>.rep<k>.json         a superset of `hg eval score` output (feed it to `hg eval compare`),
                                      plus "run", "by_collection" and a per-document "derived" block
   systems/<cond>/rep<k>/...          raw system outputs
@@ -162,6 +168,25 @@ def _diff_gate_duplicates(ws) -> Optional[int]:
     return n if n > 0 and done else None
 
 
+def _extraction_provenance(run_dir) -> Optional[dict]:
+    """The Stage 1 provenance record of a run directory (see record_extraction_provenance.py), or None."""
+    from run_workspace import EXTRACTION_PROVENANCE_FILE
+    p = Path(run_dir) / EXTRACTION_PROVENANCE_FILE
+    try:
+        return json.loads(p.read_text(encoding="utf-8")) if p.is_file() else None
+    except (OSError, ValueError):
+        return None
+
+
+def _llm_config(llm) -> Optional[dict]:
+    if llm is None:
+        return None
+    settings = dict(getattr(llm, "settings", {}) or {})
+    seed = getattr(llm, "seed", None)
+    return {"model_id": getattr(llm, "model_id", None), "settings": settings,
+            "seed": seed if seed is not None else settings.get("seed")}
+
+
 def _run_pipeline_condition(cond, docs, system_dir, extractor, snapshot, rep, costs):
     from hg.cli import main as hg_main
     from eval.conditions import set_condition
@@ -196,7 +221,7 @@ def _run_pipeline_condition(cond, docs, system_dir, extractor, snapshot, rep, co
             except Exception as exc:  # noqa: BLE001
                 err = f"{type(exc).__name__}: {exc}"[:500]
             costs[d.name] = {"seconds": time.perf_counter() - t0, "error": err, "tokens": tokens,
-                             "suspected_duplicates": dups}
+                             "suspected_duplicates": dups, "extraction_provenance": _extraction_provenance(run_dir)}
     finally:
         shutil.rmtree(empty_cache, ignore_errors=True)
 
@@ -234,9 +259,11 @@ def derived_metrics(res, cost: dict) -> dict:
     gap, val = t["gap"], t["validity"]
     n = gap["triples"]
     out = {
-        # unsupported / wrong triples over system triples; None (skipped by the tables) when nothing was emitted
+        # unsupported / wrong triples over system triples; None when nothing was emitted. Such documents are
+        # counted by `empty_output` / `failed` (T2 "Failed or empty docs"), so a silent system cannot look clean.
         "hallucinated_rate": gap["unsupported_triples"] / n if n else None,
         "wrong_rate": gap["wrong_triples"] / n if n else None,
+        "empty_output": float(n == 0),
         "conforms": float(bool(val["conforms"])),                             # SHACL conformance
         "conformant": float(bool(val["conformant"])),                         # conforms and non-vacuous
         "success": float(bool(val["conformant"]) and not res.missing_system_output and not cost.get("error")),
@@ -312,8 +339,7 @@ def run_experiment(benchmark, out_dir, conditions, reps: int = 3, split: str = "
             "benchmark": str(benchmark), "split": split, "test_locked": split == "test", "docs": ids,
             "conditions": list(conditions), "reps": reps, "snapshot": str(snapshot) if snapshot else None,
             "seed": seed, "s_minus_share": share, "resamples": resamples,
-            "llm": ({"model_id": getattr(llm, "model_id", None), "settings": dict(getattr(llm, "settings", {}) or {})}
-                    if llm is not None else None)}
+            "llm": _llm_config(llm), "extraction_provenance": {}}
     (out / "run.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
     for cond in conditions:
@@ -330,6 +356,10 @@ def run_experiment(benchmark, out_dir, conditions, reps: int = 3, split: str = "
             scored["run"] = {"condition": cond, "repetition": rep, "split": split, "docs": ids,
                              "eval_condition": CONDITIONS.get(cond),
                              "errors": {k: v["error"] for k, v in costs.items() if v["error"]}}
+            prov = {k: v["extraction_provenance"] for k, v in costs.items() if v.get("extraction_provenance")}
+            if prov:
+                scored["run"]["extraction_provenance"] = prov
+                meta["extraction_provenance"].setdefault(cond, {})[f"rep{rep}"] = prov
             for doc_id, err in scored["run"]["errors"].items():
                 log(f"  WARNING {cond} rep{rep} {doc_id}: {err}")
             (out / "results" / f"{cond}.rep{rep}.json").write_text(

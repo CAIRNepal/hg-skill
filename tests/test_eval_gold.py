@@ -130,3 +130,10 @@ def test_eval_package_is_declared_for_packaging():
     tomllib = pytest.importorskip("tomllib")
     data = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
     assert "eval" in data["tool"]["setuptools"]["packages"]
+
+
+def test_production_events_are_a_core_collection():
+    from eval.gold import CORE_COLLECTIONS
+    from eval.system import _class_to_collection
+    assert "production_events" in CORE_COLLECTIONS                       # the plan's core list (section 5.4)
+    assert "production_events" in _class_to_collection().values()        # so Turtle outputs read them back too

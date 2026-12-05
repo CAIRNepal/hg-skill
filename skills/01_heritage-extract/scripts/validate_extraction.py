@@ -113,7 +113,28 @@ def semantic_errors(data: Dict[str, Any], collection_names: List[str]) -> List[s
                         if target not in all_declared_ids:
                             errs.append(f"{col}[{idx}] ({eid}): reference '{mf}' contains undeclared entity '{target}'")
 
+        # A time span's bounds must be ordered (CIDOC-CRM P82a <= P82b).
+        lo, hi = ent.get("date_earliest"), ent.get("date_latest")
+        if lo and hi:
+            klo, khi = _date_key(lo), _date_key(hi)
+            if klo is None or khi is None:
+                errs.append(f"{col}[{idx}] ({eid}): date_earliest/date_latest not ISO 8601 ('{lo}', '{hi}'); "
+                            "use calendar_convert.py")
+            elif klo > khi:
+                errs.append(f"{col}[{idx}] ({eid}): date_earliest '{lo}' is after date_latest '{hi}'")
+
     return errs
+
+
+def _date_key(value: Any):
+    """Sortable key for a signed ISO 8601 date or dateTime (negative years = BCE), else None."""
+    import re
+    m = re.fullmatch(r"(-?)(\d{4,})(?:-(\d{2})(?:-(\d{2})(?:T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})?)?)?)?",
+                     str(value).strip())
+    if not m:
+        return None
+    sign, year, *rest = m.groups()
+    return (-int(year) if sign else int(year), *(int(x) if x else 0 for x in rest))
 
 
 def main(argv=None):

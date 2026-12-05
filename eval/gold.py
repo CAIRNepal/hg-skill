@@ -18,7 +18,7 @@ SHAPES = REPO_ROOT / "schemas" / "HeritageGraph.shacl.ttl"
 
 CORE_COLLECTIONS = (
     "structures", "places", "persons", "actors", "guthis", "festivals",
-    "ritual_events", "deities", "human_made_objects", "historical_events",
+    "ritual_events", "deities", "human_made_objects", "production_events", "historical_events",
 )
 AMBIGUITY_CATEGORIES = ("identity", "type", "date reading", "attribution", "OCR")
 IDENTITY_KEYS = ("kg_uri", "external_id", "nil")

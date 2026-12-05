@@ -4,7 +4,7 @@ A benchmark is a directory of document directories. Each document directory hold
 
 | File | Purpose |
 | --- | --- |
-| `gold.json` | Gold Container (same collections as the extraction Container). Core collections only: `structures`, `places`, `persons`, `actors`, `guthis`, `festivals`, `ritual_events`, `deities`, `human_made_objects`, `historical_events`. Every entity needs `id`, `name` (verbatim label) and an `evidence_span` (`page_number`, 2-item `paragraph_span`). |
+| `gold.json` | Gold Container (same collections as the extraction Container). Core collections only: `structures`, `places`, `persons`, `actors`, `guthis`, `festivals`, `ritual_events`, `deities`, `human_made_objects`, `production_events`, `historical_events`. Every entity needs `id`, `name` (verbatim label) and an `evidence_span` (`page_number`, 2-item `paragraph_span`). |
 | `sidecar.json` | Identity and flags, keyed by container entity id. |
 | `source.txt` | Optional source text. |
 | `predicted.json`, `known_errors.json` | Fixture only: a system output with documented errors, for scorer tests. |

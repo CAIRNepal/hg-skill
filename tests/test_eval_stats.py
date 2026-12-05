@@ -93,3 +93,17 @@ def test_cli_exports_json(tmp_path):
     assert m["p_adjusted"] == pytest.approx(0.125)
     assert main(["eval", "compare", "--a", str(tmp_path / "a.json"), "--b", str(tmp_path / "missing.json"),
                  "--metric", "triples.f1"]) == 1
+
+
+def test_unpaired_documents_raise_instead_of_being_dropped():
+    with pytest.raises(ValueError, match="unpaired"):
+        compare({"d0": 1.0, "d1": 0.5}, {"d0": 0.0}, n_resamples=10)
+    with pytest.raises(ValueError, match="d2"):
+        compare_metrics({"documents": {"d0": {"f1": 1.0}, "d2": {"f1": 0.2}}},
+                        {"documents": {"d0": {"f1": 0.0}, "d2": {}}}, metrics=["f1"], n_resamples=10)
+
+
+def test_prf_of_nothing_against_nothing_is_perfect():
+    from eval.score import prf
+    assert prf(0, 0, 0) == {"tp": 0, "fp": 0, "fn": 0, "precision": 1.0, "recall": 1.0, "f1": 1.0}
+    assert prf(0, 0, 3)["precision"] == 0.0 and prf(0, 2, 0)["recall"] == 0.0

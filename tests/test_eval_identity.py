@@ -90,3 +90,30 @@ def test_share_controls_how_many_are_removed(tmp_path):
 
 def test_confidence_is_not_reported(tmp_path):
     assert "confidence" not in json.dumps(score(tmp_path)["identity"])
+
+
+def test_ambiguous_resolution_counts_as_minted_not_linked(monkeypatch):
+    """Stage 2 marks mirror-ambiguous entities `ambiguous` (with a locally minted uri). Identity scoring treats
+    linked / local / ambiguous explicitly: only `linked` is a link; `ambiguous` and `local` are minted, and an
+    entity without any resolution must not be mistaken for a shared minted URI."""
+    sys.path.insert(0, str(REPO_ROOT))
+    from types import SimpleNamespace as NS
+    from eval import identity
+    from eval.align import Alignment, Item, Pair
+
+    K = HG + "struct-a"
+    gold = [NS(id=i, optional=False, kg_uri=k, cluster_id=f"cl-{i}", ambiguous=None)
+            for i, k in (("a", K), ("b", None), ("c", None), ("d", None), ("e", None))]
+    resolved = {"structures": [
+        {"id": "pa", "resolution": {"status": "ambiguous", "uri": HG + "local/a"}},
+        {"id": "pb", "resolution": {"status": "ambiguous", "uri": HG + "local/b"}},
+        {"id": "pc", "resolution": {"status": "local", "uri": HG + "local/c"}},
+        {"id": "pd"}, {"id": "pe"}]}
+    monkeypatch.setattr(identity, "_stage2_and_5", lambda *a: (resolved, [], {"suspected_duplicates": []}))
+    mirror = NS(check_exact_uri=lambda u: u == K, get_canonical_uri=lambda u: u)
+    pairs = [Pair(Item(g.id, "structures", g.id), Item("p" + g.id, "structures", g.id), 1.0, True) for g in gold]
+    res = NS(system=NS(container={"structures": []}), gold=NS(entities=gold), alignment=Alignment(pairs, [], []))
+    c = identity._condition(res, mirror)
+    assert (c["false_split"], c["false_merge"], c["correct_link"]) == (1, 0, 0)
+    assert c["ambiguous"] == 2
+    assert [e["outcome"] for e in c["entities"]] == ["false_split"] + ["correct_nil"] * 4

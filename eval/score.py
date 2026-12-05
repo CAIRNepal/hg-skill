@@ -33,6 +33,11 @@ class DocumentResult:
 
 
 def prf(tp: int, fp: int, fn: int) -> dict:
+    """P/R/F1 from counts. Rule for empty cases (eval/RUNNER.md, "Aggregation"): nothing in the gold and nothing
+    predicted (0, 0, 0) is perfect agreement, P = R = F1 = 1.0, so a document with nothing to find does not drag
+    a macro average down. Otherwise an empty denominator gives 0.0 (no predictions: P = 0; no gold: R = 0)."""
+    if tp == fp == fn == 0:
+        return {"tp": 0, "fp": 0, "fn": 0, "precision": 1.0, "recall": 1.0, "f1": 1.0}
     p = tp / (tp + fp) if tp + fp else 0.0
     r = tp / (tp + fn) if tp + fn else 0.0
     f = 2 * p * r / (p + r) if p + r else 0.0

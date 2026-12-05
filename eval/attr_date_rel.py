@@ -28,10 +28,8 @@ _ISO = re.compile(r"^(-?\d{1,6})(?:-(\d{2}))?(?:-(\d{2}))?")
 
 
 def _prf(tp, fp, fn):
-    p = tp / (tp + fp) if tp + fp else 0.0
-    r = tp / (tp + fn) if tp + fn else 0.0
-    return {"tp": tp, "fp": fp, "fn": fn, "precision": p, "recall": r,
-            "f1": 2 * p * r / (p + r) if p + r else 0.0}
+    from eval.score import prf     # one rule for the empty case everywhere (see eval.score.prf)
+    return prf(tp, fp, fn)
 
 
 def _records(container):
@@ -125,7 +123,7 @@ def _targets(v):
 def compute(res) -> dict:
     gold, system, al = res.gold, res.system, res.alignment
     g_recs = _records(gold.container)
-    p_recs = _records(system.container if system else None)
+    p_recs = _records(system.records if system else None)   # Turtle: records recovered from the graph
     g_ids, p_ids = set(g_recs), set(p_recs)
     g_ent = {e.id: e for e in gold.entities}
     pred_to_gold = {pr.pred.ref: pr.gold.ref for pr in al.pairs}
@@ -190,7 +188,9 @@ def _agg_attribute(results):
     c, t = sum(x["correct"] for x in rows), sum(x["total"] for x in rows)
     return {"micro": {"correct": c, "total": t, "accuracy": c / t if t else 0.0,
                       "hallucinated": sum(len(x["hallucinated"]) for x in rows)},
-            "macro": {"accuracy": sum(x["accuracy"] for x in rows) / (len(rows) or 1)}}
+            # documents with no gold attribute on an aligned entity have nothing to score: left out of the macro
+            "macro": {"accuracy": (sum(x["accuracy"] for x in scored) / len(scored))
+                      if (scored := [x for x in rows if x["total"]]) else 0.0}}
 
 
 def _agg_date(results):

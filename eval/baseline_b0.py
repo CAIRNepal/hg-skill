@@ -29,6 +29,7 @@ SCHEMA = REPO_ROOT / "schemas" / "HeritageGraph.yaml"
 class LLMClient(Protocol):
     model_id: str
     settings: dict          # e.g. {"temperature": 0.0, "max_tokens": 4096}, recorded with every output
+    # Optional: `seed` (attribute or settings["seed"]) for providers that accept one; eval.runner records it.
 
     def complete(self, prompt: str) -> str: ...
 

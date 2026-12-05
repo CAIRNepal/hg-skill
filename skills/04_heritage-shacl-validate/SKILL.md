@@ -1,7 +1,8 @@
 ---
 name: heritage-shacl-validate
 description: >-
-  Validate generated RDF graphs against CIDOC-CRM SHACL shapes using pySHACL.
+  Validate generated RDF graphs against the HeritageGraph SHACL shapes (generated structural
+  shapes plus hand-written domain shapes) using pySHACL.
   Final quality gate (stage 4) ensuring semantic and structural integrity before delivery.
 disable-model-invocation: true
 metadata:
@@ -25,6 +26,7 @@ Output: `validation-report.json` and conformance sign-off.
      --report validation-report.json
    ```
    *(For shape authoring guidelines and constraint components, consult [references/shacl-notes.md](references/shacl-notes.md))*.
+   Two shape sets apply: the generated `HeritageGraph.shacl.ttl` (cardinality, datatypes, classes) and the hand-written `assets/shapes/HeritageGraph.domain.shacl.ttl` (time-span bounds in order, production not after destruction, coordinates in the Himalayan region, assertions citing a source). `sh:Warning` results are listed under `warnings` and do not fail the gate. Before validating, each typed node also receives its superclasses from `schemas/HeritageGraph.ttl` (`--ontology`), so `sh:class` constraints on a superclass are met by subclass instances.
    The report (`validation-report.json`) includes `shape_coverage` (shapes matched and nodes matched per shape). A graph with **no `heritageGraph:` instances**, or one that matches **no shape**, **fails as vacuous** (`"vacuous": true`): nothing was validated. For the CIDOC-CRM alternate mapping pass `--allow-crm-only`.
 
 2. **Evaluate Conformance**:
@@ -50,12 +52,15 @@ Output: `validation-report.json` and conformance sign-off.
 | Missing identifier or title (`MinCountConstraintComponent`) | Extraction omitted key fields from raw data | [01_heritage-extract](../01_heritage-extract/SKILL.md) |
 | Invalid class on actor or place (`ClassConstraintComponent`) | Resolution mapped to wrong entity kind or vocabulary | [02_heritage-entity-resolution](../02_heritage-entity-resolution/SKILL.md) |
 | Predicate directly on object instead of event (`MaxCountConstraintComponent`) | Mapping YAML attached activity predicate directly to `E22_Object` | [03_heritage-rdf-mapper](../03_heritage-rdf-mapper/SKILL.md) |
-| Malformed begin/end date format (`DatatypeConstraintComponent`) | Date parsing failed to output valid ISO 8601 bounds | [01_heritage-extract](../01_heritage-extract/SKILL.md) |
+| Malformed begin/end date format (`DatatypeConstraintComponent`) | Date parsing failed to output valid ISO 8601 bounds | [01_heritage-extract](../01_heritage-extract/SKILL.md): use `calendar_convert.py` |
+| Bounds out of order (`LessThanOrEqualsConstraintComponent`), production after destruction (`SPARQLConstraintComponent`) | Dates computed by hand, or attached to the wrong event | [01_heritage-extract](../01_heritage-extract/SKILL.md) |
+| Coordinates outside the region (warning) | WKT written `POINT(lat lon)` instead of `POINT(lon lat)` | [01_heritage-extract](../01_heritage-extract/SKILL.md) |
 
 ## Reporting Format
 
 Conclude the quality audit with:
 1. Conformance verdict: `CONFORMS` (Pass) or `FAILS`.
 2. Total triples validated and shapes matched (`shape_coverage`).
-3. Summary of any upstream fixes applied during remediation.
-4. Final graph deliverable path (`graph.ttl`) and validation report path (`validation-report.json`).
+3. Warnings (`warnings`), each with whether it is a real exception or needs fixing.
+4. Summary of any upstream fixes applied during remediation.
+5. Final graph deliverable path (`graph.ttl`) and validation report path (`validation-report.json`).

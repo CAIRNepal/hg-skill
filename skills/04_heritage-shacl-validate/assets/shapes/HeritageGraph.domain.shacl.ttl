@@ -1,0 +1,85 @@
+# Hand-written domain shapes for HeritageGraph.
+#
+# HeritageGraph.shacl.ttl is generated from the LinkML schema and checks structure: cardinality,
+# datatypes, classes. It cannot say anything that spans two properties or two nodes. These shapes
+# carry the domain rules the generated file cannot express. They are maintained here, not
+# generated, and validate.py loads them next to the generated shapes.
+#
+# Severity: sh:Violation fails the gate. sh:Warning is reported but does not fail it; use it for
+# rules with legitimate exceptions (an object held in a museum abroad, an assertion whose source
+# is recorded elsewhere).
+
+@prefix sh:            <http://www.w3.org/ns/shacl#> .
+@prefix xsd:           <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs:          <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix crm:           <http://www.cidoc-crm.org/cidoc-crm/> .
+@prefix crminf:        <http://www.cidoc-crm.org/extensions/crminf/> .
+@prefix prov:          <http://www.w3.org/ns/prov#> .
+@prefix geo:           <http://www.opengis.net/ont/geosparql#> .
+@prefix heritageGraph: <https://cair-nepal.org/heritagegraph/> .
+@prefix hgdomain:      <https://cair-nepal.org/heritagegraph/shapes/domain/> .
+
+hgdomain:
+    sh:declare [
+        sh:prefix "crm" ; sh:namespace "http://www.cidoc-crm.org/cidoc-crm/"^^xsd:anyURI ] , [
+        sh:prefix "geo" ; sh:namespace "http://www.opengis.net/ont/geosparql#"^^xsd:anyURI ] , [
+        sh:prefix "heritageGraph" ; sh:namespace "https://cair-nepal.org/heritagegraph/"^^xsd:anyURI ] , [
+        sh:prefix "xsd" ; sh:namespace "http://www.w3.org/2001/XMLSchema#"^^xsd:anyURI ] .
+
+# 1. A time-span's earliest bound is not after its latest bound (CIDOC-CRM P82a <= P82b).
+hgdomain:TimeSpanOrderShape
+    a sh:NodeShape ;
+    sh:targetClass crm:E52_Time-Span ;
+    sh:property [
+        sh:path crm:P82a_begin_of_the_begin ;
+        sh:lessThanOrEquals crm:P82b_end_of_the_end ;
+        sh:severity sh:Violation ;
+        sh:message "Time-span begins (P82a) after it ends (P82b)." ;
+    ] .
+
+# 2. Something cannot be produced after it was destroyed.
+hgdomain:ProductionBeforeDestructionShape
+    a sh:NodeShape ;
+    sh:targetSubjectsOf heritageGraph:destructionEvent ;
+    sh:severity sh:Violation ;
+    sh:sparql [
+        sh:message "Production begins after the destruction ends: {?produced} > {?destroyed}." ;
+        sh:prefixes hgdomain: ;
+        sh:select """
+            SELECT $this ?produced ?destroyed WHERE {
+                $this crm:P108i_was_produced_by/crm:P4_has_time-span/crm:P82a_begin_of_the_begin ?produced .
+                $this heritageGraph:destructionEvent/crm:P4_has_time-span/crm:P82b_end_of_the_end ?destroyed .
+                FILTER (?produced > ?destroyed)
+            }""" ;
+    ] .
+
+# 3. Coordinates fall in the Himalayan region (lon 72..98 E, lat 25..37 N). The usual cause of a
+#    failure is latitude and longitude written in the wrong order: GeoSPARQL WKT is "POINT(lon lat)".
+#    Warning, not Violation: an object held in a museum abroad legitimately sits elsewhere.
+hgdomain:HimalayanCoordinatesShape
+    a sh:NodeShape ;
+    sh:targetSubjectsOf geo:asWKT ;
+    sh:severity sh:Warning ;   # a SPARQL constraint takes its severity from the shape
+    sh:sparql [
+        sh:message "Point {?value} lies outside the Himalayan region; check that WKT is POINT(lon lat)." ;
+        sh:prefixes hgdomain: ;
+        sh:select """
+            SELECT $this ?value WHERE {
+                $this geo:asWKT ?value .
+                FILTER (REGEX(STR(?value), "^\\\\s*POINT\\\\s*\\\\(", "i"))
+                BIND (xsd:decimal(REPLACE(STR(?value), "^\\\\s*POINT\\\\s*\\\\(\\\\s*(-?[0-9.]+)\\\\s+(-?[0-9.]+).*$", "$1", "i")) AS ?lon)
+                BIND (xsd:decimal(REPLACE(STR(?value), "^\\\\s*POINT\\\\s*\\\\(\\\\s*(-?[0-9.]+)\\\\s+(-?[0-9.]+).*$", "$2", "i")) AS ?lat)
+                FILTER (?lon < 72 || ?lon > 98 || ?lat < 25 || ?lat > 37)
+            }""" ;
+    ] .
+
+# 4. A scholarly assertion names the source it rests on.
+hgdomain:AssertionEvidenceShape
+    a sh:NodeShape ;
+    sh:targetClass crminf:I2_Belief ;
+    sh:property [
+        sh:path prov:wasDerivedFrom ;
+        sh:minCount 1 ;
+        sh:severity sh:Warning ;
+        sh:message "Assertion has no prov:wasDerivedFrom source." ;
+    ] .

@@ -117,3 +117,41 @@ def test_alignment_keeps_a_strong_pair_over_two_sub_threshold_pairs():
     al = align(gold, pred)
     assert [(p.gold.ref, p.pred.ref) for p in al.pairs] == [("A", "P")]
     assert [g.ref for g in al.unmatched_gold] == ["B"] and [p.ref for p in al.unmatched_pred] == ["Q"]
+
+
+def _align_mod():
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    import eval.align as a
+    return a
+
+
+def test_fold_keeps_devanagari_words_whole():
+    a = _align_mod()
+    assert a.fold("पशुपतिनाथ मन्दिर").split() == ["पशुपतिनाथ", "मन्दिर"]
+    assert a.fold("Pāṭan  Durbār") == "patan durbar"          # Latin diacritics still fold
+
+
+def test_generic_heritage_tokens_do_not_align_different_sites():
+    a = _align_mod()
+    gold = [a.Item("g1", "structures", "Ram Temple, Patan"), a.Item("g2", "structures", "Nyatapola Temple")]
+    pred = [a.Item("p1", "structures", "Ram Temple, Kathmandu"), a.Item("p2", "structures", "Nyatapola")]
+    al = a.align(gold, pred)
+    assert [(p.gold.ref, p.pred.ref) for p in al.pairs] == [("g2", "p2")]
+
+
+def test_align_threshold_is_a_parameter():
+    a = _align_mod()
+    gold, pred = [a.Item("g", "structures", "a b c")], [a.Item("p", "structures", "a b z")]   # Jaccard 0.5
+    assert len(a.align(gold, pred, threshold=0.5).pairs) == 1
+    assert a.align(gold, pred, threshold=0.6).pairs == []
+
+
+def test_tune_threshold_sweeps_dev_split():
+    if str(REPO_ROOT) not in sys.path:
+        sys.path.insert(0, str(REPO_ROOT))
+    from eval.tune_threshold import sweep
+    rows = sweep(FIXTURE, FIXTURE, split="dev", taus=[0.3, 0.5, 0.95])
+    assert [r["tau"] for r in rows] == [0.3, 0.5, 0.95]
+    assert rows[0]["docs"] == 2 and all(0.0 <= r["f1"] <= 1.0 for r in rows)
+    assert rows[-1]["tp"] <= rows[1]["tp"]          # a stricter tau never aligns more

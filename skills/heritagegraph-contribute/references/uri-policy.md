@@ -41,3 +41,8 @@ Where `<kind>` is one of:
 3. **Word Separators**: Spaces and underscores are replaced with hyphens (`-`). Consecutive hyphens are collapsed.
 4. **Devanagari Transliteration**: When names are in Devanagari script, standard IAST Romanization or official English municipal spelling is used for the slug, while original Devanagari is preserved in `rdfs:label` or `heritageGraph:name`.
 5. **Stability**: Slugs must be immutable once published. Never alter a slug across releases even if additional details are discovered; use `skos:altLabel` or redirect aliases instead.
+
+## Implementation Status
+
+- **Reuse before mint: implemented** (ADR-0007). An entity Stage 2 links to an existing HeritageGraph IRI takes that IRI as its subject, and references are rewritten.
+- **Minting new entities: open.** New entities currently keep the extraction agent's Container id as subject; the `<kind>/<slug>` above is only proposed in `resolution.uri`. The slug code keeps Unicode (percent-encoded) rather than folding to ASCII or IAST as rule 2 and rule 4 require, and label slugs collide for homonyms. ADR-0007 sets out the options (opaque identifiers vs. place-qualified slugs); until one is chosen, treat this section's slug rules as the target, not current behaviour.

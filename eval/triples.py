@@ -10,6 +10,14 @@ Public API (reusable by later tickets):
   score_triples(gold, system, alignment) -> dict   the per-document "triples" metrics
   aggregate_triples(results) -> dict               registered in score.AGGREGATORS["triples"]
 
+Headline triple P/R/F1 is end-to-end: TP = gold content triples the system reproduced, FN = every other gold
+content triple (missed entities included), FP = every other system content triple (invented entities included).
+Triples whose subject is an optional gold entity (or a system entity aligned to one) count neither way.
+`<mode>.conditional_on_alignment` is the secondary number over aligned subjects only (it ignores missed and
+invented entities). Literals are compared by lexical form (NFC, whitespace-collapsed) and datatype, with
+xsd:string, rdf:langString and plain literals equivalent and language tags ignored. Blank nodes are skolemized
+to stable IRIs (eval.system.skolemize) before scoring.
+
 Alignment never reads URI strings. Node URIs are used only to find an aligned entity's node in its graph,
 and dcterms:identifier (a URI-derived literal) is never compared.
 """
@@ -25,9 +33,11 @@ from pathlib import Path
 
 from eval.align import THRESHOLD, Alignment, Item, align, fold
 from eval.gold import MAPPER, MAPPING, REPO_ROOT, SHAPES, VALIDATOR, GoldDocument, build_reference_graph
-from eval.system import SystemDocument, _class_to_collection
+from eval.system import SystemDocument, _class_to_collection, skolemize
 
 XSD_ANYURI = "http://www.w3.org/2001/XMLSchema#anyURI"
+XSD_STRING = "http://www.w3.org/2001/XMLSchema#string"
+RDF_LANGSTRING = "http://www.w3.org/1999/02/22-rdf-syntax-ns#langString"
 DCT_IDENTIFIER = "http://purl.org/dc/terms/identifier"
 RDF_TYPE = "http://www.w3.org/1999/02/22-rdf-syntax-ns#type"
 RDFS_LABEL = "http://www.w3.org/2000/01/rdf-schema#label"
@@ -67,7 +77,7 @@ def reference_graph(gold: GoldDocument):
         build_reference_graph(gold, out)
         g = Graph()
         g.parse(str(out), format="turtle")
-    return g
+    return skolemize(g)
 
 
 def system_graph(system: SystemDocument | None):
@@ -76,7 +86,7 @@ def system_graph(system: SystemDocument | None):
     if system is None:
         return Graph(), None
     if system.kind == "turtle":
-        return system.graph, None
+        return skolemize(system.graph), None
     g, report = Graph(), None
     with tempfile.TemporaryDirectory() as td:
         out = Path(td) / "sys.ttl"
@@ -87,7 +97,7 @@ def system_graph(system: SystemDocument | None):
                 report = json.loads(r.stdout)
             except ValueError:
                 report = None
-    return g, report
+    return skolemize(g), report
 
 
 def shacl_report(graph) -> dict:
@@ -135,8 +145,18 @@ def _node_for(item: Item, nodes: dict, prefixes: dict):
 
 # ---- triple sets --------------------------------------------------------------------------------
 
+def _lex(text) -> str:
+    return unicodedata.normalize("NFC", " ".join(str(text).split()))
+
+
+def _dt(o) -> str:
+    dt = str(o.datatype or "")
+    return "" if dt in (XSD_STRING, RDF_LANGSTRING) else dt
+
+
 def _lit(o) -> tuple:
-    return ("lit", unicodedata.normalize("NFC", " ".join(str(o).split())), str(o.datatype or ""), o.language or "")
+    """Match key of a literal: lexical form and datatype; xsd:string == plain == lang-tagged, tags ignored."""
+    return ("lit", _lex(o), _dt(o))
 
 
 def _skip(p, o) -> bool:
@@ -183,7 +203,7 @@ def _content_triples(graph, node_map: dict, entity_nodes: set, rewrite: bool, ac
         else:
             ok = _lit(o)
             if rewrite and str(p) == RDFS_LABEL and s in node_map and fold(str(o)) in accepted[s]:
-                ok = _lit(o.__class__(gold_label[s], lang=o.language, datatype=o.datatype))
+                ok = ("lit", _lex(gold_label[s]), _dt(o))
         rows[(sk, str(p), ok)] = aligned
     return rows
 
@@ -255,13 +275,23 @@ def score_triples(gold: GoldDocument, system: SystemDocument | None, alignment: 
     aligned_subj = {str(g) for g in node_map.values()}
     g_al = {t for t in gold_all if t[0] in aligned_subj}
     s_al = {t for t, a in sys_all.items() if a}
+    optional = set()
+    for e in gold.entities:
+        if e.optional:
+            n_ = _node_for(Item(ref=e.id, collection=e.collection, label=e.label), gnodes, prefixes)
+            if n_ is not None:
+                optional.add(str(n_))
+    g_e2e = {t for t in gold_all if t[0] not in optional}
+    s_e2e = {t for t in sys_all if t[0] not in optional}
 
     def mode(with_types):
         keep = (lambda t: True) if with_types else (lambda t: t[1] != RDF_TYPE)
-        G, S = {t for t in g_al if keep(t)}, {t for t in s_al if keep(t)}
+        G, S = {t for t in g_e2e if keep(t)}, {t for t in s_e2e if keep(t)}
         out = _prf(len(G & S), len(S - G), len(G - S))
         out["missing"] = [_fmt(t) for t in sorted(G - S, key=str)]
         out["wrong"] = [_fmt(t) for t in sorted(S - G, key=str)]
+        Ga, Sa = {t for t in g_al if keep(t)}, {t for t in s_al if keep(t)}
+        out["conditional_on_alignment"] = _prf(len(Ga & Sa), len(Sa - Ga), len(Ga - Sa))
         return out
 
     # property accuracy over aligned head-tail pairs: the gold predicate(s) must be used
@@ -283,6 +313,8 @@ def score_triples(gold: GoldDocument, system: SystemDocument | None, alignment: 
     ntrip = len(sys_all)
     viol = len(rep.get("violations", []))
     um = mreport.get("unmapped_fields") if mreport else None
+    from rdflib import Literal
+    lang_tags = sum(1 for o in sgraph.objects() if isinstance(o, Literal) and o.language)
     return {
         "with_types": mode(True),
         "without_types": mode(False),
@@ -296,7 +328,8 @@ def score_triples(gold: GoldDocument, system: SystemDocument | None, alignment: 
                      "vacuous": bool(rep.get("vacuous")), "triples": ntrip, "violations": viol,
                      "violations_per_100_triples": 100 * viol / ntrip if ntrip else 0.0,
                      "shapes_matched": int(rep.get("shape_coverage", {}).get("shapes_matched", 0)),
-                     "unmapped_fields": sum(um.values()) if isinstance(um, dict) else None},
+                     "unmapped_fields": sum(um.values()) if isinstance(um, dict) else None,
+                     "literal_language_tags": lang_tags},
         "gap": {"conformant": conformant, "triples": ntrip,
                 "wrong_triples": len(errors) - len(unsupported), "unsupported_triples": len(unsupported),
                 "has_error": bool(errors), "errors": [_fmt(t) for t in sorted(errors, key=str)]},
@@ -307,10 +340,13 @@ def aggregate_triples(results: list) -> dict:
     rows = [r.metrics["triples"] for r in results]
     n = len(rows) or 1
     out = {}
+
+    def pooled(ms):
+        return {"micro": _prf(sum(m["tp"] for m in ms), sum(m["fp"] for m in ms), sum(m["fn"] for m in ms)),
+                "macro": {k: sum(m[k] for m in ms) / n for k in ("precision", "recall", "f1")}}
     for mode in ("with_types", "without_types"):
         ms = [x[mode] for x in rows]
-        out[mode] = {"micro": _prf(sum(m["tp"] for m in ms), sum(m["fp"] for m in ms), sum(m["fn"] for m in ms)),
-                     "macro": {k: sum(m[k] for m in ms) / n for k in ("precision", "recall", "f1")}}
+        out[mode] = {**pooled(ms), "conditional_on_alignment": pooled([m["conditional_on_alignment"] for m in ms])}
     ca = [x["class_accuracy"] for x in rows]
     tot, ex, sc = (sum(c[k] for c in ca) for k in ("aligned", "exact", "superclass"))
     out["class_accuracy"] = {"aligned": tot, "exact": ex, "superclass": sc,

@@ -238,7 +238,7 @@ hg-skill/
 
 # RunWorkspace: Isolated Execution & Provenance
 
-* **Module**: `skills/common/run_workspace.py` ([`RunWorkspace`](file:///c:/Users/nabin/Desktop/myall/hg-skill/skills/common/run_workspace.py))
+* **Module**: `skills/common/run_workspace.py` ([`RunWorkspace`](../../skills/common/run_workspace.py))
 * **Design Decision (ADR-0003)**: No shared mutable state. Every pipeline execution creates an isolated folder under `runs/<timestamp>_<slug>/`.
 * **Standardized Stage Artifacts**:
   * `00_preprocessed.json`: Raw chunks and scanned candidate tags.
@@ -291,7 +291,7 @@ Every run logs input hashes, git commit, duration, tool versions, and stage metr
 # Stage 00: Pipeline Orchestrator
 
 * **Skill Location**: `skills/00_heritage-to-rdf/`
-* **Driver Script**: [`skills/00_heritage-to-rdf/scripts/run_pipeline.py`](file:///c:/Users/nabin/Desktop/myall/hg-skill/skills/00_heritage-to-rdf/scripts/run_pipeline.py)
+* **Driver Script**: [`skills/00_heritage-to-rdf/scripts/run_pipeline.py`](../../skills/00_heritage-to-rdf/scripts/run_pipeline.py)
 * **Functionality**:
   * Dispatches stages in strict topological sequence: `01_extract` $\rightarrow$ `02_resolve` $\rightarrow$ `03_map` $\rightarrow$ `04_validate`.
   * Automatically coordinates inputs and outputs using `RunWorkspace`.
@@ -320,7 +320,7 @@ Every run logs input hashes, git commit, duration, tool versions, and stage metr
 
 # Stage 01: Living Heritage Scanner
 
-[`recognize_heritage.py`](file:///c:/Users/nabin/Desktop/myall/hg-skill/skills/01_heritage-extract/scripts/recognize_heritage.py) scans text against controlled vocabularies defined in LinkML enums:
+[`recognize_heritage.py`](../../skills/01_heritage-extract/scripts/recognize_heritage.py) scans text against controlled vocabularies defined in LinkML enums:
 
 | Category | Recognized Patterns & Permissible Values | Ontology Mapping |
 |---|---|---|
@@ -335,7 +335,7 @@ Every run logs input hashes, git commit, duration, tool versions, and stage metr
 
 # Stage 01: LinkML Container Extraction
 
-* **Script**: [`validate_extraction.py`](file:///c:/Users/nabin/Desktop/myall/hg-skill/skills/01_heritage-extract/scripts/validate_extraction.py)
+* **Script**: [`validate_extraction.py`](../../skills/01_heritage-extract/scripts/validate_extraction.py)
 * **Design Decision (ADR-0002)**: Intermediate extraction data MUST conform to the LinkML `Container` class in `schemas/HeritageGraph.yaml`.
 * **Container Schema Collections**:
   ```yaml
@@ -357,7 +357,7 @@ Every run logs input hashes, git commit, duration, tool versions, and stage metr
 # Stage 02: Entity Resolution & Grounding
 
 * **Problem**: Kathmandu Valley heritage contains rampant homonyms (e.g. 50+ *Radha Krishna* or *Narayan* temples) and local institutions unindexed by global authorities.
-* **Script**: [`resolve_entities.py`](file:///c:/Users/nabin/Desktop/myall/hg-skill/skills/02_heritage-entity-resolution/scripts/resolve_entities.py)
+* **Script**: [`resolve_entities.py`](../../skills/02_heritage-entity-resolution/scripts/resolve_entities.py)
 * **Multi-Authority Lookup**:
   * **Local Gazetteers** (`gazetteers/*.csv`): High-confidence internal index of local Newar places, toles, and historical monuments.
   * **Wikidata** (`lookup_wikidata.py`): Public search via `wbsearchentities` API.
@@ -416,7 +416,7 @@ Every run logs input hashes, git commit, duration, tool versions, and stage metr
 # Stage 03: Deterministic RDF Triplifier
 
 * **Problem**: Triplification must be strictly deterministic, reproducible, and verifiable. Direct code hacks lead to schema drift.
-* **Script**: [`map_to_rdf.py`](file:///c:/Users/nabin/Desktop/myall/hg-skill/skills/03_heritage-rdf-mapper/scripts/map_to_rdf.py)
+* **Script**: [`map_to_rdf.py`](../../skills/03_heritage-rdf-mapper/scripts/map_to_rdf.py)
 * **Inputs**: `02_resolved.json` + Declarative Mapping (`heritagegraph.yaml`).
 * **Core Characteristics**:
   * Pure Python execution using **RDFLib** (zero external dependencies).
@@ -428,7 +428,7 @@ Every run logs input hashes, git commit, duration, tool versions, and stage metr
 
 # Stage 03: Mapping Generation from LinkML
 
-* **Generator Script**: [`generate_mapping.py`](file:///c:/Users/nabin/Desktop/myall/hg-skill/skills/03_heritage-rdf-mapper/scripts/generate_mapping.py)
+* **Generator Script**: [`generate_mapping.py`](../../skills/03_heritage-rdf-mapper/scripts/generate_mapping.py)
 * **Single Source of Truth**:
   * Instead of hand-authoring mapping rules, `generate_mapping.py` compiles `schemas/HeritageGraph.yaml` directly into:
     1. **Native Mapping**: `heritagegraph.yaml` (executed by `map_to_rdf.py`).
@@ -446,8 +446,8 @@ Every run logs input hashes, git commit, duration, tool versions, and stage metr
 # Stage 04: Quality Gate & pySHACL Validation
 
 * **Problem**: Syntactically valid RDF can still violate semantic constraints (missing coordinates, untyped references, invalid calendar enums).
-* **Script**: [`validate.py`](file:///c:/Users/nabin/Desktop/myall/hg-skill/skills/04_heritage-shacl-validate/scripts/validate.py)
-* **Engine**: **pySHACL** validating `03_graph.ttl` against [`HeritageGraph.shacl.ttl`](file:///c:/Users/nabin/Desktop/myall/hg-skill/schemas/HeritageGraph.shacl.ttl).
+* **Script**: [`validate.py`](../../skills/04_heritage-shacl-validate/scripts/validate.py)
+* **Engine**: **pySHACL** validating `03_graph.ttl` against [`HeritageGraph.shacl.ttl`](../../schemas/HeritageGraph.shacl.ttl).
 * **Prevention of Vacuous Passes**:
   * A validator that tests an empty graph or a graph with incorrect namespace prefixes might report `CONFORMS: True` while checking zero shapes.
   * Stage 4 computes **per-shape coverage**. If zero shapes match the data graph, it marks the run as a **Vacuous Pass Failure** (`"vacuous": true`) and exits with code 1.
@@ -469,9 +469,9 @@ Every run logs input hashes, git commit, duration, tool versions, and stage metr
   2. Single source of truth compiling into:
      - Python dataclasses.
      - JSON Schema for Stage 1 validation.
-     - OWL / RDF Turtle ontology ([`HeritageGraph.ttl`](file:///c:/Users/nabin/Desktop/myall/hg-skill/schemas/HeritageGraph.ttl)).
-     - SHACL validation shapes ([`HeritageGraph.shacl.ttl`](file:///c:/Users/nabin/Desktop/myall/hg-skill/schemas/HeritageGraph.shacl.ttl)).
-     - Pipeline mapping configurations ([`heritagegraph.yaml`](file:///c:/Users/nabin/Desktop/myall/hg-skill/skills/03_heritage-rdf-mapper/assets/mappings/heritagegraph.yaml)).
+     - OWL / RDF Turtle ontology ([`HeritageGraph.ttl`](../../schemas/HeritageGraph.ttl)).
+     - SHACL validation shapes ([`HeritageGraph.shacl.ttl`](../../schemas/HeritageGraph.shacl.ttl)).
+     - Pipeline mapping configurations ([`heritagegraph.yaml`](../../skills/03_heritage-rdf-mapper/assets/mappings/heritagegraph.yaml)).
 
 *Eliminates manual discrepancies across schema, validation, and serialization tiers.*
 

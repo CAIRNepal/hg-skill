@@ -13,15 +13,14 @@ The CAIR-Nepal open knowledge platform for digitizing, modeling, and preserving 
 - **Quality Shapes**: [schemas/HeritageGraph.shacl.ttl](schemas/HeritageGraph.shacl.ttl)
 - **Upstream Sources**: [schemas/SOURCES.md](schemas/SOURCES.md)
 
-### CulturalHeritageObject
+### HumanMadeObject (cultural heritage object)
 A physical monument, temple, chaitya, sculpture, manuscript, artifact, or historic structure.
-- **CIDOC-CRM Mapping**: `crm:E22_Human_Made_Object`
-- **HeritageGraph Class**: `heritageGraph:CulturalHeritageObject`
+- **HeritageGraph Class**: `HumanMadeObject`, whose `class_uri` is `crm:E22_Human-Made_Object`. Subclasses: `ArchitecturalStructure` (and below it `ReligiousStructure`, `Temple`, `Stupa`, `Chaitya`, `RestHouse`, `Pati`, `Sattal`, `Dharmashala`, `WaterStructure`, `DhungeDhara`, `Pokhari`, `KumariHouse`) and `IconographicObject` (`Paubha`, `Murti`).
+- **Container collections**: `human_made_objects`, `structures`, `iconographic_objects`. The Container has no type-designator slot yet, so every structure is emitted as `heritageGraph:ArchitecturalStructure`, never as a subclass.
 
-### ProductionEvent
+### Production
 An event representing the creation, carving, casting, founding, or construction of a cultural heritage object or monument.
-- **CIDOC-CRM Mapping**: `crm:E12_Production`
-- **HeritageGraph Class**: `heritageGraph:ProductionEvent`
+- **HeritageGraph Class**: `Production`, whose `class_uri` is `crm:E12_Production` (Container collection `production_events`).
 - **Standard Predicates**:
   - `crm:P108i_was_produced_by`: links object to production event.
   - `crm:P14_carried_out_by`: links production event to creator actor.
@@ -30,27 +29,31 @@ An event representing the creation, carving, casting, founding, or construction 
 
 ### Actor
 An artisan, sculptor, guild, royal patron, donor, or historical entity responsible for commissioning, creating, or transferring a heritage asset.
-- **CIDOC-CRM Mapping**: `crm:E39_Actor`
-- **HeritageGraph Classes**: `heritageGraph:Actor`, `heritageGraph:Person`, `heritageGraph:Group`
+- **HeritageGraph Classes**: `Actor` (`crm:E39_Actor`), with subclasses `Person` (`crm:E21_Person`), `Guthi`, `CasteGroup` and `DataCustodian`. The schema has no separate Group class.
 
 ### Place
 A geographical or administrative location (e.g., Patan, Bhaktapur, Kathmandu, specific tole, ward, or complex).
-- **CIDOC-CRM Mapping**: `crm:E53_Place`
-- **HeritageGraph Class**: `heritageGraph:Place` / `geo:SpatialObject`
+- **HeritageGraph Class**: `Place`, whose `class_uri` is `crm:E53_Place`. Coordinates use `geo:asWKT` as `POINT(lon lat)`.
 
 ### Assertion & Provenance
 A structured proposition capturing historical, archaeological, or scholarly consensus alongside its verbatim documentary evidence.
 - **Ontology Predicates**: `crminf:J4_that`, `prov:wasDerivedFrom`, `prov:wasAttributedTo`
 
 ### Local Minting
-Constructing a deterministic fallback URI under the project base (`https://cair-nepal.org/heritagegraph/<kind>/<slug>`) when an entity cannot be confidently matched to an external vocabulary (Getty ULAN, Getty AAT, Wikidata).
+Proposing a fallback URI under the project base (`https://cair-nepal.org/heritagegraph/<kind>/<slug>`) when an entity matches nothing in the KG mirror or gazetteers. The proposal is recorded in `resolution.uri` and the Review Queue. The graph subject is still the Container id until the minting scheme is settled (see ADR-0007).
+
+### Reuse Before Mint
+When Stage 2 links an entity to an IRI that already exists in HeritageGraph (a KG mirror hit, or a curator's choice), that IRI replaces the Container id and every reference to it. The old id is kept in `resolution.original_id`. Links to external authorities (Wikidata, Getty, LUX) never replace the id; they become `skos:*Match` triples. See ADR-0007.
+
+### Resolution Status
+`linked` (an existing KG entity, or a confident gazetteer match), `ambiguous` (several candidates, or a lone label hit the context does not support), or `local` (nothing found). `ambiguous` and `local` entities are staged in the Review Queue. `confidence_basis` records where `confidence` comes from: `exact-uri`, `human`, `rule-prior` (a fixed value per rule, not a calibrated probability) or `none`.
 
 ### Container
 The top-level LinkML `tree_root` class in [schemas/HeritageGraph.yaml](schemas/HeritageGraph.yaml) that anchors intermediate JSON extraction datasets into organized collections (`structures`, `iconographic_objects`, `persons`, `guthis`, `festivals`, `production_events`, `places`).
 
 ### Guthi
 A traditional Newar socio-religious institution responsible for the governance, ritual maintenance, worship, and physical preservation of monuments and temples in the Kathmandu Valley.
-- **HeritageGraph Class**: `heritageGraph:Guthi` (subclass of `heritageGraph:Group` / `crm:E74_Group`)
+- **HeritageGraph Class**: `heritageGraph:Guthi`, a subclass of `Actor` (`crm:E39_Actor`). The schema does not align it with `crm:E74_Group`.
 
 ### Living Heritage
 Intangible and active ritual expressions tied to physical structures, including periodic worship (`heritageGraph:RitualEvent`), chariot processions and festivals (`heritageGraph:Festival`), and caste-specific custodial duties.

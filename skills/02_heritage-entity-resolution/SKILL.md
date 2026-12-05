@@ -81,8 +81,18 @@ Each mention in `resolved.json` is augmented with a `resolution` block:
 }
 ```
 
-* `status`: `linked` (external URI found), `local` (deterministic local URI minted), or `ambiguous` (multiple plausible candidates requiring human review).
-* `rationale`: One concise sentence explaining the match or why it fell back to local.
+* `status`: `linked` (existing KG entity, or a confident gazetteer match), `ambiguous` (several plausible candidates, or a lone label hit the context does not support), or `local` (nothing found; a local URI is proposed). `ambiguous` and `local` entities are staged in the Review Queue.
+* `confidence_basis`: `exact-uri`, `human`, `rule-prior` (a fixed value per rule, **not** a calibrated probability) or `none` (local proposals have `confidence: null`).
+* `rationale`: One concise sentence explaining the match or why it was not linked.
+* `original_id`: present when the entity's id was replaced by an existing HeritageGraph IRI (see below).
+
+## Identity: reuse before mint (ADR-0007)
+
+* When an entity links to an IRI that already exists in HeritageGraph (a KG mirror hit, or a curator choosing an existing entity), that IRI **replaces the Container id**, and every reference to the old id in the Container is rewritten. `02_resolved.json` ids can therefore differ from `01_extracted.json`.
+* Links to external authorities (Wikidata, Getty, LUX) never replace the id; Stage 3 emits them as `skos:*Match`.
+* A gazetteer row links automatically only if its `kind` matches and either it is a curated link or it is the only same-kind row and, for structures, objects, persons, groups and events, a non-generic context word agrees. Otherwise the entity is `ambiguous` and queued.
+* A failed lookup is listed in the queue item's `lookup_errors`; "no candidates" and "lookup failed" are different.
+* Curated links record `curator` (`--curator`, else `$HG_CURATOR`, else `git config user.name`), `curated_at`, `mapping_justification` and `source_run`, following SSSOM.
 
 ## Source Priority Matrix
 

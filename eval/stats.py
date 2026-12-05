@@ -65,19 +65,26 @@ def _wilcoxon_p(diffs: list) -> float:
 
 def compare(a: dict, b: dict, test: str = "permutation", n_resamples: int = 10000,
             seed: int = 0, confidence: float = 0.95) -> dict:
-    """Paired comparison of per-document scores a and b (doc_id -> float); differences are a - b."""
+    """Paired comparison of per-document scores a and b (doc_id -> float); differences are a - b.
+
+    Both sides must score exactly the same documents: an unpaired document raises ValueError (listing them)
+    rather than being dropped, because silently shrinking the sample changes the comparison. Callers that
+    mean to compare on the common documents must restrict both sides themselves and report what they left out."""
     if test not in ("permutation", "wilcoxon"):
         raise ValueError(f"unknown test {test!r}")
-    docs = sorted(set(a) & set(b))
+    only_a, only_b = sorted(set(a) - set(b)), sorted(set(b) - set(a))
+    if only_a or only_b:
+        raise ValueError(f"unpaired documents: only in a {only_a}, only in b {only_b}")
+    docs = sorted(a)
     if not docs:
-        raise ValueError("no documents in common between the two systems")
+        raise ValueError("no documents to compare")
     diffs = [a[d] - b[d] for d in docs]
     rng = random.Random(seed)
     lo, hi = _bootstrap_ci(diffs, n_resamples, rng, confidence)
     p = _permutation_p(diffs, n_resamples, rng) if test == "permutation" else _wilcoxon_p(diffs)
     sd = stdev(diffs) if len(diffs) > 1 else 0.0
     md = mean(diffs)
-    return {"n": len(docs), "n_unpaired": len(set(a) ^ set(b)),
+    return {"n": len(docs),
             "mean_a": mean(a[d] for d in docs), "mean_b": mean(b[d] for d in docs), "mean_diff": md,
             "ci_low": lo, "ci_high": hi, "confidence": confidence, "n_resamples": n_resamples, "seed": seed,
             "test": test, "p_value": p, "effect_size_dz": md / sd if sd > EPS else None,
@@ -112,7 +119,12 @@ def compare_metrics(metrics_a: dict, metrics_b: dict, metrics: list, primary: li
     unknown = [p for p in primary if p not in metrics]
     if unknown:
         raise ValueError(f"primary metrics not among compared metrics: {unknown}")
-    res = {m: compare(_extract(metrics_a, m), _extract(metrics_b, m), **opts) for m in metrics}
+    res = {}
+    for m in metrics:
+        try:
+            res[m] = compare(_extract(metrics_a, m), _extract(metrics_b, m), **opts)
+        except ValueError as exc:
+            raise ValueError(f"{m}: {exc}") from exc
     adj = holm({m: res[m]["p_value"] for m in primary}) if primary else {}
     for m, r in res.items():
         r["primary"] = m in adj
