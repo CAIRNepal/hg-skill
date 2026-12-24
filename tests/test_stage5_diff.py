@@ -20,7 +20,7 @@ from hg.mirror import OxigraphMirror
 from diff_graph import compute_diff, main as diff_main
 
 
-HG = "https://cair-nepal.org/heritagegraph/"
+HG = "https://w3id.org/heritagegraph/"
 RDFS = "http://www.w3.org/2000/01/rdf-schema#"
 RDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
 

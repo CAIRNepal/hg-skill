@@ -3,6 +3,7 @@
 Provides local in-memory/on-disk RDF graph store querying and pre-flight entity
 resolution against published HeritageGraph snapshots (ADR-0003, ADR-0004).
 """
+import io
 import logging
 import re
 import unicodedata
@@ -14,7 +15,9 @@ import pyoxigraph as ox
 
 logger = logging.getLogger(__name__)
 
-HG_BASE_URI = "https://cair-nepal.org/heritagegraph/"
+HG_BASE_URI = "https://w3id.org/heritagegraph/"
+# Ontology 2.0.0 moved the namespace here. Snapshots published before the move still use it.
+HG_LEGACY_BASE_URI = "https://cair-nepal.org/heritagegraph/"
 HG_PREFIX = "heritageGraph:"
 
 
@@ -30,7 +33,8 @@ def _is_compatible_type(cand_type: Optional[str], requested_type: Optional[str])
         return True
 
     req = requested_type.strip().lower()
-    cand = cand_type.strip().lower()
+    # Compare the class name, not the whole IRI: the namespace ("heritagegraph") must not match a kind.
+    cand = re.split(r"[#/]", cand_type.strip().rstrip("/#"))[-1].lower()
 
     if req in cand or cand in req:
         return True
@@ -52,6 +56,63 @@ def _is_compatible_type(cand_type: Optional[str], requested_type: Optional[str])
             if any(c in cand for c in classes):
                 return True
     return False
+
+
+class _NamespaceRewriter(io.RawIOBase):
+    """Read-only stream that rewrites the legacy HeritageGraph namespace to the current one.
+
+    The ontology 2.0.0 migration rule is a textual replacement of the namespace prefix. Doing it while the
+    snapshot is read means a snapshot published under the old namespace still matches the IRIs the pipeline
+    now mints, so reuse-before-mint and the Stage 5 diff keep working. It streams in chunks, so a large
+    snapshot is never held in memory. A match split across two chunks is handled by holding back the
+    trailing bytes that could be the start of one (the legacy prefix does not overlap itself, so a
+    held-back suffix can never hide a complete match).
+    """
+
+    _OLD = HG_LEGACY_BASE_URI.encode("utf-8")
+    _NEW = HG_BASE_URI.encode("utf-8")
+    _CHUNK = 1 << 20
+
+    def __init__(self, raw) -> None:
+        super().__init__()
+        self._raw = raw
+        self._held = b""
+        self._out = b""
+        self._eof = False
+        self.replaced = 0
+
+    def readable(self) -> bool:
+        return True
+
+    def _fill(self) -> None:
+        chunk = self._raw.read(self._CHUNK)
+        if not chunk:
+            self._eof = True
+            data, self._held = self._held, b""
+        else:
+            data = self._held + chunk
+            keep = 0
+            for k in range(min(len(self._OLD) - 1, len(data)), 0, -1):
+                if self._OLD.startswith(data[-k:]):
+                    keep = k
+                    break
+            data, self._held = (data[:-keep], data[-keep:]) if keep else (data, b"")
+        self.replaced += data.count(self._OLD)
+        self._out += data.replace(self._OLD, self._NEW)
+
+    def read(self, size: int = -1) -> bytes:
+        while not self._eof and (size < 0 or len(self._out) < size):
+            self._fill()
+        if size < 0:
+            out, self._out = self._out, b""
+        else:
+            out, self._out = self._out[:size], self._out[size:]
+        return out
+
+    def readinto(self, buffer) -> int:
+        data = self.read(len(buffer))
+        buffer[: len(data)] = data
+        return len(data)
 
 
 class OxigraphMirror:
@@ -115,10 +176,18 @@ class OxigraphMirror:
             ".trig": ox.RdfFormat.TRIG,
         }
         fmt = format_map.get(ext)
-        if fmt is not None:
-            store.load(path=str(file_path), format=fmt)
-        else:
+        if fmt is None:
+            # Unknown extension: let Oxigraph guess from the path. The legacy namespace is not rewritten here.
             store.load(path=str(file_path))
+            return
+        with open(file_path, "rb") as raw:
+            stream = _NamespaceRewriter(raw)
+            store.load(input=stream, format=fmt)
+        if stream.replaced:
+            logger.info(
+                "Rewrote %d legacy namespace IRI prefixes (%s -> %s) while loading %s",
+                stream.replaced, HG_LEGACY_BASE_URI, HG_BASE_URI, file_path,
+            )
 
     def load_file(self, file_path: Union[str, Path]) -> None:
         """Load an additional RDF snapshot file into the active store."""
@@ -137,7 +206,7 @@ class OxigraphMirror:
             "trig": ox.RdfFormat.TRIG,
         }
         fmt = format_map.get(format_name.lower(), ox.RdfFormat.N_TRIPLES)
-        self.store.load(input=content.encode("utf-8"), format=fmt)
+        self.store.load(input=content.replace(HG_LEGACY_BASE_URI, HG_BASE_URI).encode("utf-8"), format=fmt)
 
     @staticmethod
     def expand_uri(uri: str) -> str:
@@ -245,8 +314,8 @@ class OxigraphMirror:
         PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
         PREFIX schema: <http://schema.org/>
         PREFIX schema_https: <https://schema.org/>
-        PREFIX heritageGraph: <https://cair-nepal.org/heritagegraph/>
-        PREFIX hg: <https://cair-nepal.org/heritagegraph/>
+        PREFIX heritageGraph: <https://w3id.org/heritagegraph/>
+        PREFIX hg: <https://w3id.org/heritagegraph/>
         PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
 
         SELECT DISTINCT ?uri ?label ?type WHERE {{
@@ -280,7 +349,8 @@ class OxigraphMirror:
 
             cand_folded = fold(cand_label)
 
-            # Score computation
+            # Score computation. "exact" means the folded labels are identical, nothing weaker: Stage 2
+            # links automatically on a single "exact" candidate, so a near match must never carry it.
             if cand_folded == norm_label:
                 score = 1.0
                 match_type = "exact"
@@ -289,16 +359,19 @@ class OxigraphMirror:
                 score = round(max(0.85, ratio), 3)
                 match_type = "close"
             else:
-                ratio = SequenceMatcher(None, norm_label, cand_folded).ratio()
-                score = round(ratio, 3)
-                match_type = "exact" if ratio >= 0.95 else "close"
+                score = round(SequenceMatcher(None, norm_label, cand_folded).ratio(), 3)
+                match_type = "close"
 
-            # Entity type compatibility adjustment
+            # Entity type compatibility: a hard gate for "exact", a score adjustment for ranking. A same-label
+            # entity of another type (the place "Patan" for a structure "Patan") stays a candidate for human
+            # review but is demoted to "close", so it can never be linked automatically.
+            type_compatible = _is_compatible_type(cand_type, entity_type)
             if entity_type:
-                if _is_compatible_type(cand_type, entity_type):
+                if type_compatible:
                     score = min(1.0, score + 0.05)
                 else:
                     score = max(0.0, score - 0.15)
+                    match_type = "close"
 
             if score < 0.6:
                 continue
@@ -312,6 +385,7 @@ class OxigraphMirror:
                     "score": score,
                     "source": "kg_mirror",
                     "match_type": match_type,
+                    "type_compatible": type_compatible,
                 }
 
         results = list(candidates_by_uri.values())

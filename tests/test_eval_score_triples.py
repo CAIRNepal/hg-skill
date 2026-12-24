@@ -91,7 +91,7 @@ def _graph(ttl):
     return g
 
 
-TTL_HEAD = """@prefix hg: <https://cair-nepal.org/heritagegraph/> .
+TTL_HEAD = """@prefix hg: <https://w3id.org/heritagegraph/> .
 @prefix crm: <http://www.cidoc-crm.org/cidoc-crm/> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
@@ -125,7 +125,7 @@ def test_language_tagged_system_literals_still_match(tmp_path):
     (sysdir / "doc-003.ttl").write_text(TTL_HEAD + """
 hg:k a crm:E53_Place ; rdfs:label "Kathmandu"@en .
 hg:p a hg:ArchitecturalStructure ; rdfs:label "Pashupatinath Temple"^^xsd:string ;
-    hg:existenceStatus <https://cair-nepal.org/heritagegraph/ExistenceStatus#Extant> ;
+    hg:existenceStatus <https://w3id.org/heritagegraph/ExistenceStatus#Extant> ;
     crm:P55_has_current_location hg:k .
 """, encoding="utf-8")
     d3 = score(tmp_path, system=sysdir)["documents"]["doc-003"]["triples"]

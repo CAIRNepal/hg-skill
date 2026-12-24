@@ -3,7 +3,7 @@
   "entities": {
     "heritageGraph:struct-pashupatinath": {
       "identity": {
-        "kg_uri": "https://cair-nepal.org/heritagegraph/struct-pashupatinath",
+        "kg_uri": "https://w3id.org/heritagegraph/struct-pashupatinath",
         "cluster_id": "cl-pashupatinath"
       }
     },

@@ -17,7 +17,7 @@ for d in (STAGE3_DIR, COMMON_DIR):
 
 from map_to_rdf import main as map_main  # noqa: E402
 
-HG = Namespace("https://cair-nepal.org/heritagegraph/")
+HG = Namespace("https://w3id.org/heritagegraph/")
 WD = "http://www.wikidata.org/entity/Q1234"
 GETTY = "http://vocab.getty.edu/aat/300000001"
 

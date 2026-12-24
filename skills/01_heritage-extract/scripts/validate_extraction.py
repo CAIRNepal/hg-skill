@@ -126,6 +126,29 @@ def semantic_errors(data: Dict[str, Any], collection_names: List[str]) -> List[s
     return errs
 
 
+def evidence_errors(run_path: Path, data: Dict[str, Any], collections: List[str]) -> Tuple[List[str], List[str]]:
+    """(errors, notes) for the run's 01_evidence.json, which ties each entity to the source chunks it came
+    from. The sidecar is optional, but an unlinked entity cannot be traced to its source and, when the source
+    holds restricted material, is itself treated as restricted (skills/common/evidence.py)."""
+    import evidence as ev
+
+    ids = [str(e["id"]) for _, _, e in extract_entities(data, collections) if e.get("id")]
+    try:
+        links = ev.load_links(run_path)
+    except ValueError as exc:
+        return [str(exc)], []
+    chunks = ev.load_chunks(run_path)
+    errs = ev.link_errors(links, ids, chunks, have_chunks=bool(chunks))
+    notes = []
+    if chunks:
+        missing = [i for i in ids if i not in links]
+        if missing:
+            floor = ev.most_restrictive(c.get("sensitivity") for c in chunks.values())
+            tail = f"; they will be treated as '{floor}' because the source holds restricted material" if floor != "public" else ""
+            notes.append(f"{len(missing)} of {len(ids)} entities have no source link in {ev.EVIDENCE_LINKS_FILE}{tail}")
+    return errs, notes
+
+
 def _date_key(value: Any):
     """Sortable key for a signed ISO 8601 date or dateTime (negative years = BCE), else None."""
     import re
@@ -187,7 +210,9 @@ def main(argv=None):
 
         collections = get_schema_collections(schema)
         sem_errors = semantic_errors(data, collections)
-        all_errors = schema_errors + sem_errors
+        ev_errors, ev_notes = (evidence_errors(Path(target_file).parent, data, collections)
+                               if run_dir else ([], []))
+        all_errors = schema_errors + sem_errors + ev_errors
 
         if all_errors:
             st.status = "failed"
@@ -200,7 +225,10 @@ def main(argv=None):
                 for col in collections
                 if isinstance(data.get(col), list) and len(data.get(col)) > 0
             }
-            st.metrics.update({"total_entities": entity_count, "collections": col_counts})
+            st.metrics.update({"total_entities": entity_count, "collections": col_counts,
+                               "evidence_notes": len(ev_notes)})
+            for note in ev_notes:
+                print(f"NOTE: {note}", file=sys.stderr)
             st.outputs.append(target_file)
 
     if all_errors:

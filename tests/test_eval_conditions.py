@@ -18,7 +18,7 @@ from eval.conditions import main as cond_main
 from resolve_entities import main as resolve_main
 from validate_extraction import main as validate_main
 
-HG = "https://cair-nepal.org/heritagegraph/"
+HG = "https://w3id.org/heritagegraph/"
 PLACE = {"id": "heritageGraph:place-p", "name": "Patan"}
 
 

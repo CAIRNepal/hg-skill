@@ -1,0 +1,9 @@
+# CQ: Which structures were certainly built before 1700?
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX crm: <http://www.cidoc-crm.org/cidoc-crm/>
+PREFIX hg: <https://w3id.org/heritagegraph/>
+SELECT ?structure WHERE {
+  ?s crm:P108i_was_produced_by/crm:P4_has_time-span ?t ; rdfs:label ?structure .
+  ?t crm:P82b_end_of_the_end ?latest .
+  FILTER (?latest < "1700-01-01T00:00:00"^^<http://www.w3.org/2001/XMLSchema#dateTime>)
+}

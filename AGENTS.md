@@ -28,7 +28,7 @@ The transformation pipeline comprises sequential stages orchestrated under `skil
 
 ## Authoritative Schemas & Sources
 
-- **HeritageGraph LinkML YAML**: `schemas/HeritageGraph.yaml` (v1.0.1)
+- **HeritageGraph LinkML YAML**: `schemas/HeritageGraph.yaml` (v2.0.0; `schemas/HeritageGraph-container.yaml` adds the `Container` root)
 - **HeritageGraph Ontology TTL**: `schemas/HeritageGraph.ttl`
 - **HeritageGraph SHACL Shapes**: `schemas/HeritageGraph.shacl.ttl`
 - **Ontology Documentation**: [heritagegraphontology](https://cairnepal.github.io/heritagegraphontology/)

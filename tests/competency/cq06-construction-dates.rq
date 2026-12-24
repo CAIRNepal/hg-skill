@@ -1,0 +1,8 @@
+# CQ: When was each structure built (earliest and latest possible date)?
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX crm: <http://www.cidoc-crm.org/cidoc-crm/>
+PREFIX hg: <https://w3id.org/heritagegraph/>
+SELECT ?structure ?earliest ?latest WHERE {
+  ?s crm:P108i_was_produced_by/crm:P4_has_time-span ?t ; rdfs:label ?structure .
+  ?t crm:P82a_begin_of_the_begin ?earliest ; crm:P82b_end_of_the_end ?latest .
+}

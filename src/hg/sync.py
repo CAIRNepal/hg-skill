@@ -33,8 +33,10 @@ DEFAULT_USER_AGENT = "hg-skill/0.1"
 
 ONTOLOGY_FILES = [
     "HeritageGraph.yaml",
+    "HeritageGraph-container.yaml",
     "HeritageGraph.ttl",
     "HeritageGraph.shacl.ttl",
+    "HeritageGraph.schema.json",
 ]
 
 

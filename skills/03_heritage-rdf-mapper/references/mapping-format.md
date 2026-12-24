@@ -35,12 +35,12 @@ Adding rules is safe. Changing a `class` or `p` affects the shapes in `../../04_
 
 ## Container mappings (HeritageGraph-native)
 
-`heritagegraph.yaml` is **generated** by `scripts/generate_mapping.py` from `schemas/HeritageGraph.yaml`; do not edit it. It walks the LinkML Container instead of flat records:
+`heritagegraph.yaml` is **generated** by `scripts/generate_mapping.py` from `schemas/HeritageGraph-container.yaml` (which imports `schemas/HeritageGraph.yaml`); do not edit it. It walks the LinkML Container instead of flat records:
 
 ```yaml
 name: heritagegraph
-generated_from: {schema_version: 1.0.1, sha256: <schema checksum>}
-prefixes: {heritageGraph: https://cair-nepal.org/heritagegraph/, crm: ..., ...}
+generated_from: {schema_version: 2.0.0, sha256: <schema checksum>}
+prefixes: {heritageGraph: https://w3id.org/heritagegraph/, crm: ..., ...}
 container:
   collections:
     structures:                              # Container slot name

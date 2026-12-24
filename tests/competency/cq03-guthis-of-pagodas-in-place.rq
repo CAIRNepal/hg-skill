@@ -1,0 +1,11 @@
+# CQ: Which Guthis maintain Pagoda-style structures in Lalitpur?
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX crm: <http://www.cidoc-crm.org/cidoc-crm/>
+PREFIX hg: <https://w3id.org/heritagegraph/>
+SELECT DISTINCT ?guthi WHERE {
+  ?p rdfs:label "Lalitpur" .
+  ?s crm:P55_has_current_location ?p ;
+     hg:hasArchitecturalStyle <https://w3id.org/heritagegraph/ArchitecturalStyle#Pagoda> ;
+     hg:managedByGuthi ?g .
+  ?g rdfs:label ?guthi .
+}

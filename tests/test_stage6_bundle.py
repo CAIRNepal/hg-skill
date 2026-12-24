@@ -18,7 +18,7 @@ for d in (STAGE6_DIR, COMMON_DIR, SRC_DIR):
 
 from package_bundle import package_bundle, main as bundle_main
 
-HG = "https://cair-nepal.org/heritagegraph/"
+HG = "https://w3id.org/heritagegraph/"
 
 
 @pytest.fixture

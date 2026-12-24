@@ -113,7 +113,7 @@ def test_cli_bundle_command(tmp_path):
     run_dir.mkdir()
     (run_dir / "manifest.json").write_text(json.dumps({"run_id": "test"}), encoding="utf-8")
     (run_dir / "03_graph.ttl").write_text(
-        "<https://cair-nepal.org/heritagegraph/test> <http://www.w3.org/2000/01/rdf-schema#label> \"Test\" .",
+        "<https://w3id.org/heritagegraph/test> <http://www.w3.org/2000/01/rdf-schema#label> \"Test\" .",
         encoding="utf-8",
     )
     bundle_out = tmp_path / "bundle-cli-out"

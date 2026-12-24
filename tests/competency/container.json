@@ -1,0 +1,114 @@
+{
+  "id": "heritageGraph:batch-competency",
+  "places": [
+    {
+      "id": "heritageGraph:place-lalitpur",
+      "name": "Lalitpur",
+      "contains_structure": [
+        "heritageGraph:struct-krishna",
+        "heritageGraph:struct-kumbheshwar"
+      ]
+    },
+    {
+      "id": "heritageGraph:place-bhaktapur",
+      "name": "Bhaktapur",
+      "contains_structure": [
+        "heritageGraph:struct-nyatapola",
+        "heritageGraph:struct-pati"
+      ]
+    }
+  ],
+  "guthis": [
+    {
+      "id": "heritageGraph:guthi-krishna",
+      "name": "Krishna Mandir Guthi",
+      "guthi_type": "TempleGuthi"
+    },
+    {
+      "id": "heritageGraph:guthi-siddhi",
+      "name": "Siddhi Lakshmi Guthi",
+      "guthi_type": "SiGuthi"
+    },
+    {
+      "id": "heritageGraph:guthi-kumbheshwar",
+      "name": "Kumbheshwar Guthi",
+      "guthi_type": "TempleGuthi"
+    }
+  ],
+  "structures": [
+    {
+      "id": "heritageGraph:struct-krishna",
+      "name": "Krishna Mandir",
+      "has_architectural_style": "Shikhara",
+      "existence_status": "Extant",
+      "has_current_location": "heritageGraph:place-lalitpur",
+      "managed_by_guthi": [
+        "heritageGraph:guthi-krishna"
+      ],
+      "was_produced_by_event": "heritageGraph:prod-krishna"
+    },
+    {
+      "id": "heritageGraph:struct-kumbheshwar",
+      "name": "Kumbheshwar Temple",
+      "has_architectural_style": "Pagoda",
+      "existence_status": "Extant",
+      "has_current_location": "heritageGraph:place-lalitpur",
+      "managed_by_guthi": [
+        "heritageGraph:guthi-kumbheshwar"
+      ]
+    },
+    {
+      "id": "heritageGraph:struct-nyatapola",
+      "name": "Nyatapola Temple",
+      "has_architectural_style": "Pagoda",
+      "existence_status": "Extant",
+      "has_current_location": "heritageGraph:place-bhaktapur",
+      "managed_by_guthi": [
+        "heritageGraph:guthi-siddhi"
+      ],
+      "participates_in_ritual": [
+        "heritageGraph:ritual-bisket"
+      ],
+      "was_produced_by_event": "heritageGraph:prod-nyatapola"
+    },
+    {
+      "id": "heritageGraph:struct-pati",
+      "name": "Unmanaged Pati",
+      "existence_status": "Extant",
+      "has_current_location": "heritageGraph:place-bhaktapur"
+    }
+  ],
+  "ritual_events": [
+    {
+      "id": "heritageGraph:ritual-bisket",
+      "name": "Bisket Jatra",
+      "managed_by_guthi": [
+        "heritageGraph:guthi-siddhi"
+      ]
+    }
+  ],
+  "production_events": [
+    {
+      "id": "heritageGraph:prod-krishna",
+      "name": "Construction of Krishna Mandir",
+      "has_timespan": "heritageGraph:ts-krishna"
+    },
+    {
+      "id": "heritageGraph:prod-nyatapola",
+      "name": "Construction of Nyatapola",
+      "has_timespan": "heritageGraph:ts-nyatapola"
+    }
+  ],
+  "time_spans": [
+    {
+      "id": "heritageGraph:ts-krishna",
+      "date_earliest": "1636-01-01T00:00:00",
+      "date_latest": "1637-12-31T23:59:59"
+    },
+    {
+      "id": "heritageGraph:ts-nyatapola",
+      "date_earliest": "1701-10-01T00:00:00",
+      "date_latest": "1702-11-30T23:59:59"
+    }
+  ]
+}

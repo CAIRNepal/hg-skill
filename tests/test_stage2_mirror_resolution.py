@@ -25,14 +25,14 @@ from hg.mirror import OxigraphMirror
 def sample_nt_snapshot(tmp_path):
     """Fixture providing a small N-Triples KG snapshot."""
     snapshot_path = tmp_path / "snapshot.nt"
-    triples = """<https://cair-nepal.org/heritagegraph/struct-nyatapola> <http://www.w3.org/2000/01/rdf-schema#label> "Nyatapola Temple" .
-<https://cair-nepal.org/heritagegraph/struct-nyatapola> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://cair-nepal.org/heritagegraph/Monument> .
-<https://cair-nepal.org/heritagegraph/struct-balkumari-patan> <http://www.w3.org/2000/01/rdf-schema#label> "Balkumari Temple" .
-<https://cair-nepal.org/heritagegraph/struct-balkumari-patan> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://cair-nepal.org/heritagegraph/Monument> .
-<https://cair-nepal.org/heritagegraph/struct-balkumari-thimi> <http://www.w3.org/2000/01/rdf-schema#label> "Balkumari Temple" .
-<https://cair-nepal.org/heritagegraph/struct-balkumari-thimi> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://cair-nepal.org/heritagegraph/Monument> .
-<https://cair-nepal.org/heritagegraph/place-bhaktapur> <http://www.w3.org/2000/01/rdf-schema#label> "Bhaktapur" .
-<https://cair-nepal.org/heritagegraph/place-bhaktapur> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://cair-nepal.org/heritagegraph/Place> .
+    triples = """<https://w3id.org/heritagegraph/struct-nyatapola> <http://www.w3.org/2000/01/rdf-schema#label> "Nyatapola Temple" .
+<https://w3id.org/heritagegraph/struct-nyatapola> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://w3id.org/heritagegraph/Monument> .
+<https://w3id.org/heritagegraph/struct-balkumari-patan> <http://www.w3.org/2000/01/rdf-schema#label> "Balkumari Temple" .
+<https://w3id.org/heritagegraph/struct-balkumari-patan> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://w3id.org/heritagegraph/Monument> .
+<https://w3id.org/heritagegraph/struct-balkumari-thimi> <http://www.w3.org/2000/01/rdf-schema#label> "Balkumari Temple" .
+<https://w3id.org/heritagegraph/struct-balkumari-thimi> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://w3id.org/heritagegraph/Monument> .
+<https://w3id.org/heritagegraph/place-bhaktapur> <http://www.w3.org/2000/01/rdf-schema#label> "Bhaktapur" .
+<https://w3id.org/heritagegraph/place-bhaktapur> <http://www.w3.org/1999/02/22-rdf-syntax-ns#type> <https://w3id.org/heritagegraph/Place> .
 """
     snapshot_path.write_text(triples, encoding="utf-8")
     return snapshot_path
@@ -51,18 +51,18 @@ def test_oxigraph_mirror_direct_methods(sample_nt_snapshot):
     mirror = OxigraphMirror(sample_nt_snapshot)
 
     # 1. Exact URI check (full IRI and prefixed)
-    assert mirror.check_exact_uri("https://cair-nepal.org/heritagegraph/struct-nyatapola") is True
+    assert mirror.check_exact_uri("https://w3id.org/heritagegraph/struct-nyatapola") is True
     assert mirror.check_exact_uri("heritageGraph:struct-nyatapola") is True
-    assert mirror.check_exact_uri("https://cair-nepal.org/heritagegraph/struct-nonexistent") is False
+    assert mirror.check_exact_uri("https://w3id.org/heritagegraph/struct-nonexistent") is False
     assert mirror.check_exact_uri("heritageGraph:nonexistent") is False
 
     # 2. find_candidate_entities exact match
     cands = mirror.find_candidate_entities("Nyatapola Temple", entity_type="Monument", limit=5)
     assert len(cands) >= 1
     top = cands[0]
-    assert top["uri"] == "https://cair-nepal.org/heritagegraph/struct-nyatapola"
+    assert top["uri"] == "https://w3id.org/heritagegraph/struct-nyatapola"
     assert top["label"] == "Nyatapola Temple"
-    assert top["type"] == "https://cair-nepal.org/heritagegraph/Monument"
+    assert top["type"] == "https://w3id.org/heritagegraph/Monument"
     assert top["score"] == 1.0
     assert top["source"] == "kg_mirror"
     assert top["match_type"] == "exact"
@@ -71,8 +71,8 @@ def test_oxigraph_mirror_direct_methods(sample_nt_snapshot):
     ambig_cands = mirror.find_candidate_entities("Balkumari Temple", entity_type="Monument", limit=5)
     assert len(ambig_cands) == 2
     uris = {c["uri"] for c in ambig_cands}
-    assert "https://cair-nepal.org/heritagegraph/struct-balkumari-patan" in uris
-    assert "https://cair-nepal.org/heritagegraph/struct-balkumari-thimi" in uris
+    assert "https://w3id.org/heritagegraph/struct-balkumari-patan" in uris
+    assert "https://w3id.org/heritagegraph/struct-balkumari-thimi" in uris
 
 
 def run_cli(args_list):
@@ -146,7 +146,7 @@ def test_stage2_label_search_mirror_resolution(temp_run_env, sample_nt_snapshot)
 
     struct = resolved["structures"][0]
     assert struct["resolution"]["status"] == "linked"
-    assert struct["resolution"]["uri"] == "https://cair-nepal.org/heritagegraph/struct-nyatapola"
+    assert struct["resolution"]["uri"] == "https://w3id.org/heritagegraph/struct-nyatapola"
     assert struct["resolution"]["source"] == "kg_mirror"
     assert struct["resolution"]["match_type"] == "exact"
     assert "struct/nyatapola-temple" not in struct["resolution"]["uri"]
@@ -191,8 +191,8 @@ def test_stage2_ambiguous_match_staging_in_review_queue(temp_run_env, sample_nt_
     candidates = item.get("candidates", [])
     assert len(candidates) >= 2
     cand_uris = {c["uri"] for c in candidates}
-    assert "https://cair-nepal.org/heritagegraph/struct-balkumari-patan" in cand_uris
-    assert "https://cair-nepal.org/heritagegraph/struct-balkumari-thimi" in cand_uris
+    assert "https://w3id.org/heritagegraph/struct-balkumari-patan" in cand_uris
+    assert "https://w3id.org/heritagegraph/struct-balkumari-thimi" in cand_uris
 
 
 def test_stage2_unmatched_falls_through(temp_run_env, sample_nt_snapshot):

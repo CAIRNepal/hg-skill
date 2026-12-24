@@ -248,7 +248,7 @@ def adopt_canonical_ids(data: Dict[str, Any], base: str) -> Dict[str, str]:
 def resolve_container_entities(
     data: Dict[str, Any],
     gazetteers_dir: Optional[Path] = None,
-    base_uri: str = "https://cair-nepal.org/heritagegraph/",
+    base_uri: str = "https://w3id.org/heritagegraph/",
     query_network: bool = True,
     mirror: Optional[Any] = None,
 ) -> Dict[str, Any]:
@@ -615,7 +615,7 @@ def main(argv: Optional[List[str]] = None):
     ap.add_argument("--gazetteers", default=None, help="Path to gazetteers directory")
     ap.add_argument("--mirror", default=None, help="Path to local KG mirror snapshot (.nt/.ttl) or store directory")
     ap.add_argument("--out", default=None, help="Path to write resolved.json")
-    ap.add_argument("--base", default="https://cair-nepal.org/heritagegraph/")
+    ap.add_argument("--base", default="https://w3id.org/heritagegraph/")
     ap.add_argument("--no-network", action="store_true", help="Disable external network queries for candidates")
     ap.add_argument("--curator", default=None,
                     help="Curator id recorded with curated links (default: $HG_CURATOR, else git user.name)")

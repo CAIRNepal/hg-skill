@@ -14,7 +14,7 @@ for d in (REPO_ROOT / "src", REPO_ROOT / "skills" / "common"):
 from hg.cli import main as cli_main
 from run_workspace import RunWorkspace
 
-HG = "https://cair-nepal.org/heritagegraph/"
+HG = "https://w3id.org/heritagegraph/"
 STAGE_KEYS = ("stage_02_resolve", "stage_03_map", "stage_04_validate",
               "stage_05_diff", "stage_06_bundle")
 

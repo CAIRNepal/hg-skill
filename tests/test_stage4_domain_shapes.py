@@ -18,7 +18,7 @@ from validate import main as validate_main, superclass_closure, with_inherited_t
 PREFIXES = """
 @prefix crm: <http://www.cidoc-crm.org/cidoc-crm/> .
 @prefix crminf: <http://www.cidoc-crm.org/extensions/crminf/> .
-@prefix hg: <https://cair-nepal.org/heritagegraph/> .
+@prefix hg: <https://w3id.org/heritagegraph/> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 @prefix geo: <http://www.opengis.net/ont/geosparql#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
@@ -54,7 +54,7 @@ hg:ts1 a crm:E52_Time-Span ;
 def test_swapped_coordinates_warn_but_do_not_fail(tmp_path):
     rc, rep = run(tmp_path, """
 hg:place-patan a crm:E53_Place ; rdfs:label "Patan" ;
-    geo:asWKT "POINT(27.67 85.32)"^^geo:wktLiteral .
+    crm:P168_place_is_defined_by "POINT(27.67 85.32)"^^geo:wktLiteral .
 """)
     assert rep["violations"] == [] and rc == 0 and rep["conforms"] is True
     assert any(w["focusNode"].endswith("place-patan") for w in rep["warnings"])
@@ -63,7 +63,7 @@ hg:place-patan a crm:E53_Place ; rdfs:label "Patan" ;
 def test_correct_coordinates_raise_nothing(tmp_path):
     rc, rep = run(tmp_path, """
 hg:place-patan a crm:E53_Place ; rdfs:label "Patan" ;
-    geo:asWKT "POINT(85.32 27.67)"^^geo:wktLiteral .
+    crm:P168_place_is_defined_by "POINT(85.32 27.67)"^^geo:wktLiteral .
 """)
     assert rc == 0 and rep["warnings"] == []
 
@@ -72,11 +72,11 @@ def test_ontology_superclasses_are_added_before_validation():
     ont = Graph().parse(str(REPO_ROOT / "schemas" / "HeritageGraph.ttl"))
     closure = superclass_closure(ont)
     data = Graph()
-    temple = URIRef("https://cair-nepal.org/heritagegraph/t1")
-    data.add((temple, RDF.type, URIRef("https://cair-nepal.org/heritagegraph/Temple")))
+    temple = URIRef("https://w3id.org/heritagegraph/t1")
+    data.add((temple, RDF.type, URIRef("https://w3id.org/heritagegraph/Temple")))
     out, added = with_inherited_types(data, closure)
     types = set(out.objects(temple, RDF.type))
     assert URIRef("http://www.cidoc-crm.org/cidoc-crm/E22_Human-Made_Object") in types
-    assert URIRef("https://cair-nepal.org/heritagegraph/ArchitecturalStructure") in types
+    assert URIRef("https://w3id.org/heritagegraph/ArchitecturalStructure") in types
     assert added >= 3
     assert len(data) == 1  # the input graph is not modified

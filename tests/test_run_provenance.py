@@ -18,7 +18,7 @@ from run_workspace import RunWorkspace
 sys.path.insert(0, str(REPO_ROOT / "skills" / "01_heritage-extract" / "scripts"))
 from record_extraction_provenance import main as record_main
 
-HG = "https://cair-nepal.org/heritagegraph/"
+HG = "https://w3id.org/heritagegraph/"
 GAZ_DIR = REPO_ROOT / "skills" / "02_heritage-entity-resolution" / "assets" / "gazetteers"
 
 

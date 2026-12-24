@@ -1,0 +1,8 @@
+# CQ: Which structures have no managing Guthi recorded (a data gap)?
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX crm: <http://www.cidoc-crm.org/cidoc-crm/>
+PREFIX hg: <https://w3id.org/heritagegraph/>
+SELECT ?structure WHERE {
+  ?s a hg:ArchitecturalStructure ; rdfs:label ?structure .
+  FILTER NOT EXISTS { ?s hg:managedByGuthi ?g }
+}

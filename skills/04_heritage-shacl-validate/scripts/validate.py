@@ -33,7 +33,7 @@ if str(COMMON_DIR) not in sys.path:
 from run_workspace import RunWorkspace, atomic_write_json
 
 SH = Namespace("http://www.w3.org/ns/shacl#")
-HG_NS = "https://cair-nepal.org/heritagegraph/"
+HG_NS = "https://w3id.org/heritagegraph/"
 
 
 def short(term):

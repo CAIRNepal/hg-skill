@@ -85,7 +85,7 @@ def test_run_pipeline_defaults_to_native_heritagegraph(temp_run_env):
     assert rd == ws.run_dir
 
     from rdflib import Graph, Namespace, RDF
-    hg = Namespace("https://cair-nepal.org/heritagegraph/")
+    hg = Namespace("https://w3id.org/heritagegraph/")
     g = Graph().parse(str(ws.artifact_path(3)), format="turtle")
     assert (hg["struct-native-krishna"], RDF.type, hg.ArchitecturalStructure) in g
 
@@ -98,4 +98,4 @@ def test_run_pipeline_defaults_to_native_heritagegraph(temp_run_env):
     assert m["summary"]["ontology"] == "heritagegraph"
     metrics = m["stages"]["stage_03_map"]["metrics"]
     assert metrics["mapping"] == "heritagegraph"
-    assert metrics["schema_version"] == "1.0.1"
+    assert metrics["schema_version"] == "2.0.0"

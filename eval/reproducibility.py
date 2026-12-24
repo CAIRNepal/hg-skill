@@ -34,7 +34,7 @@ from run_workspace import RunWorkspace  # noqa: E402
 
 GAZETTEER_DIR = REPO_ROOT / "skills" / "02_heritage-entity-resolution" / "assets" / "gazetteers"
 BUNDLE_DIRNAME = "06_contribution_bundle"
-HG = "https://cair-nepal.org/heritagegraph/"
+HG = "https://w3id.org/heritagegraph/"
 RDFS_LABEL = "http://www.w3.org/2000/01/rdf-schema#label"
 
 

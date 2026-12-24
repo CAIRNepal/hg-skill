@@ -14,7 +14,7 @@ from hg.cli import main  # noqa: E402
 
 FIXTURE = REPO_ROOT / "eval" / "fixtures" / "tiny_benchmark"
 
-GOOD = """@prefix heritageGraph: <https://cair-nepal.org/heritagegraph/> .
+GOOD = """@prefix heritageGraph: <https://w3id.org/heritagegraph/> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 heritageGraph:place-patan a heritageGraph:Place ; rdfs:label "Patan" .
 heritageGraph:struct-km a heritageGraph:ArchitecturalStructure ; rdfs:label "Krishna Mandir" ;
@@ -38,7 +38,7 @@ def test_card_is_deterministic_and_lists_schema_terms():
     card = build_ontology_card()
     assert card == build_ontology_card()
     for term in ("ArchitecturalStructure", "has_current_location", "Extant", "ExistenceStatus",
-                 "https://cair-nepal.org/heritagegraph/"):
+                 "https://w3id.org/heritagegraph/"):
         assert term in card
 
 

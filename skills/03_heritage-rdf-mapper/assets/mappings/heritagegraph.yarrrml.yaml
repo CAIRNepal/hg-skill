@@ -1,7 +1,7 @@
-# GENERATED YARRRML mapping by scripts/generate_mapping.py from schemas/HeritageGraph.yaml.
+# GENERATED YARRRML mapping by scripts/generate_mapping.py from schemas/HeritageGraph-container.yaml (which imports HeritageGraph.yaml).
 # DO NOT EDIT: see references/mapping-format.md.
 prefixes:
-  heritageGraph: https://cair-nepal.org/heritagegraph/
+  heritageGraph: https://w3id.org/heritagegraph/
   rdf: http://www.w3.org/1999/02/22-rdf-syntax-ns#
   rdfs: http://www.w3.org/2000/01/rdf-schema#
   owl: http://www.w3.org/2002/07/owl#
@@ -12,7 +12,6 @@ prefixes:
   time: http://www.w3.org/2006/time#
   aat: http://vocab.getty.edu/aat/
   wikidata: http://www.wikidata.org/entity/
-  lux: https://lux.collections.yale.edu/data/concept/
   schema: http://schema.org/
   dbo: http://dbpedia.org/ontology/
   prov: http://www.w3.org/ns/prov#
@@ -33,7 +32,7 @@ mappings:
       - crm:E53_Place
     - - rdfs:label
       - $(name)
-    - - geo:asWKT
+    - - crm:P168_place_is_defined_by
       - $(place_coordinates)
       - geo:wktLiteral
     - - heritageGraph:placeType
@@ -51,6 +50,8 @@ mappings:
       - xsd:dateTime
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - skos:exactMatch
       - $(resolution.uri)~iri
   calendar_systems:
@@ -83,6 +84,8 @@ mappings:
       - xsd:dateTime
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - skos:exactMatch
       - $(resolution.uri)~iri
   syncretic_relationships:
@@ -103,12 +106,12 @@ mappings:
       - $(assigned_equivalent)~iri
     - - heritageGraph:syncreticType
       - $(syncretic_type)
-    - - prov:used
-      - $(used)~iri
     - - heritageGraph:documentedBy
       - $(was_documented_by)~iri
     - - heritageGraph:mentionedInSource
       - $(documented_in_source)~iri
+    - - prov:used
+      - $(used)~iri
     - - prov:generated
       - $(generated)~iri
     - - prov:wasAssociatedWith
@@ -117,6 +120,8 @@ mappings:
       - $(was_informed_by)~iri
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - prov:startedAtTime
       - $(started_at_time)
       - xsd:dateTime
@@ -144,6 +149,8 @@ mappings:
       - xsd:dateTime
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - skos:exactMatch
       - $(resolution.uri)~iri
   religious_traditions:
@@ -169,6 +176,8 @@ mappings:
       - xsd:dateTime
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - skos:exactMatch
       - $(resolution.uri)~iri
   deities:
@@ -202,6 +211,8 @@ mappings:
       - xsd:dateTime
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - skos:exactMatch
       - $(resolution.uri)~iri
   architectural_elements:
@@ -229,6 +240,8 @@ mappings:
       - xsd:dateTime
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - skos:exactMatch
       - $(resolution.uri)~iri
   persons:
@@ -343,6 +356,8 @@ mappings:
       - $(was_informed_by)~iri
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - prov:startedAtTime
       - $(started_at_time)
       - xsd:dateTime
@@ -381,12 +396,54 @@ mappings:
       - $(was_informed_by)~iri
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - prov:startedAtTime
       - $(started_at_time)
       - xsd:dateTime
     - - prov:endedAtTime
       - $(ended_at_time)
       - xsd:dateTime
+    - - crm:P3_has_note
+      - $(note)
+    - - heritageGraph:ritualType
+      - $(ritual_type)
+    - - crm:P8_took_place_on_or_within
+      - $(ritual_on_structure)~iri
+    - - heritageGraph:hadParticipant
+      - $(had_participant)~iri
+    - - heritageGraph:lunarDateTithi
+      - $(lunar_date_tithi)
+    - - heritageGraph:recurrencePattern
+      - $(recurrence_pattern)
+    - - heritageGraph:invokesDeity
+      - $(invokes_deity)~iri
+    - - heritageGraph:performedByGroup
+      - $(performed_by_group)~iri
+    - - crm:P9i_forms_part_of
+      - $(is_part_of_festival)~iri
+    - - heritageGraph:managedByGuthi
+      - $(managed_by_guthi)~iri
+    - - heritageGraph:documentedBy
+      - $(was_documented_by)~iri
+    - - heritageGraph:hasAssertion
+      - $(has_assertion)~iri
+    - - crm:P183_ends_before_the_start_of
+      - $(occurs_before)~iri
+    - - crm:P183i_starts_after_the_end_of
+      - $(occurs_after)~iri
+    - - crm:P125_used_object_of_type
+      - $(used_materials)~iri
+    - - heritageGraph:routePlaces
+      - $(route_places)~iri
+    - - heritageGraph:startPlace
+      - $(start_place)~iri
+    - - heritageGraph:endPlace
+      - $(end_place)~iri
+    - - heritageGraph:routeDescription
+      - $(route_description)
+    - - crm:P17_was_motivated_by
+      - $(motivated_by)~iri
     - - skos:exactMatch
       - $(resolution.uri)~iri
   consecration_events:
@@ -419,12 +476,54 @@ mappings:
       - $(was_informed_by)~iri
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - prov:startedAtTime
       - $(started_at_time)
       - xsd:dateTime
     - - prov:endedAtTime
       - $(ended_at_time)
       - xsd:dateTime
+    - - crm:P3_has_note
+      - $(note)
+    - - heritageGraph:ritualType
+      - $(ritual_type)
+    - - crm:P8_took_place_on_or_within
+      - $(ritual_on_structure)~iri
+    - - heritageGraph:hadParticipant
+      - $(had_participant)~iri
+    - - heritageGraph:lunarDateTithi
+      - $(lunar_date_tithi)
+    - - heritageGraph:recurrencePattern
+      - $(recurrence_pattern)
+    - - heritageGraph:invokesDeity
+      - $(invokes_deity)~iri
+    - - heritageGraph:performedByGroup
+      - $(performed_by_group)~iri
+    - - crm:P9i_forms_part_of
+      - $(is_part_of_festival)~iri
+    - - heritageGraph:managedByGuthi
+      - $(managed_by_guthi)~iri
+    - - heritageGraph:documentedBy
+      - $(was_documented_by)~iri
+    - - heritageGraph:hasAssertion
+      - $(has_assertion)~iri
+    - - crm:P183_ends_before_the_start_of
+      - $(occurs_before)~iri
+    - - crm:P183i_starts_after_the_end_of
+      - $(occurs_after)~iri
+    - - crm:P125_used_object_of_type
+      - $(used_materials)~iri
+    - - heritageGraph:routePlaces
+      - $(route_places)~iri
+    - - heritageGraph:startPlace
+      - $(start_place)~iri
+    - - heritageGraph:endPlace
+      - $(end_place)~iri
+    - - heritageGraph:routeDescription
+      - $(route_description)
+    - - crm:P17_was_motivated_by
+      - $(motivated_by)~iri
     - - skos:exactMatch
       - $(resolution.uri)~iri
   ritual_events:
@@ -481,6 +580,8 @@ mappings:
       - $(end_place)~iri
     - - heritageGraph:routeDescription
       - $(route_description)
+    - - crm:P17_was_motivated_by
+      - $(motivated_by)~iri
     - - prov:used
       - $(used)~iri
     - - prov:generated
@@ -491,6 +592,8 @@ mappings:
       - $(was_informed_by)~iri
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - prov:startedAtTime
       - $(started_at_time)
       - xsd:dateTime
@@ -555,6 +658,8 @@ mappings:
       - $(end_place)~iri
     - - heritageGraph:routeDescription
       - $(route_description)
+    - - crm:P17_was_motivated_by
+      - $(motivated_by)~iri
     - - prov:used
       - $(used)~iri
     - - prov:generated
@@ -565,6 +670,8 @@ mappings:
       - $(was_informed_by)~iri
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - prov:startedAtTime
       - $(started_at_time)
       - xsd:dateTime
@@ -605,6 +712,8 @@ mappings:
       - $(was_informed_by)~iri
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - prov:startedAtTime
       - $(started_at_time)
       - xsd:dateTime
@@ -654,6 +763,8 @@ mappings:
       - xsd:dateTime
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - skos:exactMatch
       - $(resolution.uri)~iri
   data_custodians:
@@ -693,6 +804,8 @@ mappings:
     - - heritageGraph:confidenceScore
       - $(confidence_score)
       - xsd:decimal
+    - - heritageGraph:confidenceMethod
+      - $(confidence_method)~iri
     - - heritageGraph:dataQualityNote
       - $(data_quality_note)
     - - heritageGraph:reconciliationStatus
@@ -710,6 +823,8 @@ mappings:
       - xsd:dateTime
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - skos:exactMatch
       - $(resolution.uri)~iri
   documentation_activities:
@@ -740,6 +855,8 @@ mappings:
       - $(was_informed_by)~iri
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - prov:startedAtTime
       - $(started_at_time)
       - xsd:dateTime
@@ -793,6 +910,8 @@ mappings:
       - xsd:dateTime
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - skos:exactMatch
       - $(resolution.uri)~iri
   human_made_objects:
@@ -828,6 +947,8 @@ mappings:
       - xsd:dateTime
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - skos:exactMatch
       - $(resolution.uri)~iri
   structures:
@@ -838,6 +959,8 @@ mappings:
     po:
     - - a
       - heritageGraph:ArchitecturalStructure
+    - - heritageGraph:structureType
+      - $(structure_type)~iri
     - - rdfs:label
       - $(name)
     - - crm:P3_has_note
@@ -852,6 +975,8 @@ mappings:
       - $(has_component)~iri
     - - heritageGraph:hasArchitecturalStyle
       - $(has_architectural_style)
+    - - heritageGraph:hasReligiousTradition
+      - $(has_religious_tradition)~iri
     - - heritageGraph:existenceStatus
       - $(existence_status)
     - - heritageGraph:lastKnownExistenceDate
@@ -884,6 +1009,8 @@ mappings:
       - xsd:dateTime
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - skos:exactMatch
       - $(resolution.uri)~iri
   iconographic_objects:
@@ -925,6 +1052,8 @@ mappings:
       - xsd:dateTime
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - skos:exactMatch
       - $(resolution.uri)~iri
   actors:
@@ -963,8 +1092,6 @@ mappings:
       - $(took_place_at)~iri
     - - heritageGraph:architecturalStructures
       - $(architectural_structures)~iri
-    - - crm:P9_consists_of
-      - $(includes_ritual_event)~iri
     - - prov:used
       - $(used)~iri
     - - prov:generated
@@ -975,6 +1102,8 @@ mappings:
       - $(was_informed_by)~iri
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - prov:startedAtTime
       - $(started_at_time)
       - xsd:dateTime
@@ -1011,6 +1140,8 @@ mappings:
       - $(was_informed_by)~iri
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - prov:startedAtTime
       - $(started_at_time)
       - xsd:dateTime
@@ -1044,6 +1175,8 @@ mappings:
       - xsd:dateTime
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - skos:exactMatch
       - $(resolution.uri)~iri
   time_spans:
@@ -1064,6 +1197,10 @@ mappings:
       - $(calendar_system)~iri
     - - heritageGraph:datePrecision
       - $(date_precision)
+    - - heritageGraph:recordedDate
+      - $(recorded_date)
+    - - crm:P86_falls_within
+      - $(falls_within)~iri
     - - prov:wasDerivedFrom
       - $(was_derived_from)~iri
     - - prov:wasAttributedTo
@@ -1075,6 +1212,8 @@ mappings:
       - xsd:dateTime
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - skos:exactMatch
       - $(resolution.uri)~iri
   techniques:
@@ -1100,6 +1239,8 @@ mappings:
       - xsd:dateTime
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - skos:exactMatch
       - $(resolution.uri)~iri
   kumari_tenures:
@@ -1112,6 +1253,8 @@ mappings:
       - heritageGraph:KumariTenure
     - - rdfs:label
       - $(name)
+    - - heritageGraph:tenureHolder
+      - $(tenure_holder)~iri
     - - heritageGraph:hadParticipant
       - $(had_participant)~iri
     - - heritageGraph:embodiedDeity
@@ -1132,6 +1275,16 @@ mappings:
       - $(enthroned_through)~iri
     - - heritageGraph:retiredThrough
       - $(retired_through)~iri
+    - - crm:P3_has_note
+      - $(note)
+    - - heritageGraph:tenureOffice
+      - $(tenure_office)~iri
+    - - heritageGraph:tenureOpenedBy
+      - $(tenure_opened_by)~iri
+    - - heritageGraph:tenureClosedBy
+      - $(tenure_closed_by)~iri
+    - - heritageGraph:hasAssertion
+      - $(has_assertion)~iri
     - - prov:wasDerivedFrom
       - $(was_derived_from)~iri
     - - prov:wasAttributedTo
@@ -1143,6 +1296,8 @@ mappings:
       - xsd:dateTime
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - skos:exactMatch
       - $(resolution.uri)~iri
   kumari_roles:
@@ -1155,6 +1310,10 @@ mappings:
       - heritageGraph:KumariRole
     - - heritageGraph:roleDeity
       - $(role_deity)~iri
+    - - rdfs:label
+      - $(name)
+    - - crm:P3_has_note
+      - $(note)
     - - prov:wasDerivedFrom
       - $(was_derived_from)~iri
     - - prov:wasAttributedTo
@@ -1166,6 +1325,8 @@ mappings:
       - xsd:dateTime
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - skos:exactMatch
       - $(resolution.uri)~iri
   kumari_lifecycle_events:
@@ -1224,6 +1385,8 @@ mappings:
       - $(end_place)~iri
     - - heritageGraph:routeDescription
       - $(route_description)
+    - - crm:P17_was_motivated_by
+      - $(motivated_by)~iri
     - - prov:used
       - $(used)~iri
     - - prov:generated
@@ -1234,6 +1397,8 @@ mappings:
       - $(was_informed_by)~iri
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - prov:startedAtTime
       - $(started_at_time)
       - xsd:dateTime
@@ -1261,6 +1426,8 @@ mappings:
       - xsd:dateTime
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - skos:exactMatch
       - $(resolution.uri)~iri
   ritual_assessments:
@@ -1321,6 +1488,8 @@ mappings:
       - $(end_place)~iri
     - - heritageGraph:routeDescription
       - $(route_description)
+    - - crm:P17_was_motivated_by
+      - $(motivated_by)~iri
     - - prov:used
       - $(used)~iri
     - - prov:generated
@@ -1331,6 +1500,8 @@ mappings:
       - $(was_informed_by)~iri
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - prov:startedAtTime
       - $(started_at_time)
       - xsd:dateTime
@@ -1367,6 +1538,8 @@ mappings:
       - xsd:dateTime
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - skos:exactMatch
       - $(resolution.uri)~iri
   materials:
@@ -1392,5 +1565,186 @@ mappings:
       - xsd:dateTime
     - - prov:wasInfluencedBy
       - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
+    - - skos:exactMatch
+      - $(resolution.uri)~iri
+  endowments:
+    sources:
+    - - 02_resolved.json~jsonpath
+      - $.endowments[*]
+    s: $(id)
+    po:
+    - - a
+      - heritageGraph:Endowment
+    - - rdfs:label
+      - $(name)
+    - - crm:P3_has_note
+      - $(note)
+    - - crm:P105_right_held_by
+      - $(endowment_holder)~iri
+    - - heritageGraph:endowedLand
+      - $(endowed_land)~iri
+    - - heritageGraph:sustains
+      - $(sustains)~iri
+    - - heritageGraph:hasAssertion
+      - $(has_assertion)~iri
+    - - prov:wasDerivedFrom
+      - $(was_derived_from)~iri
+    - - prov:wasAttributedTo
+      - $(was_attributed_to)~iri
+    - - prov:wasGeneratedBy
+      - $(was_generated_by)~iri
+    - - prov:generatedAtTime
+      - $(generated_at_time)
+      - xsd:dateTime
+    - - prov:wasInfluencedBy
+      - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
+    - - skos:exactMatch
+      - $(resolution.uri)~iri
+  endowment_events:
+    sources:
+    - - 02_resolved.json~jsonpath
+      - $.endowment_events[*]
+    s: $(id)
+    po:
+    - - a
+      - heritageGraph:EndowmentEvent
+    - - rdfs:label
+      - $(name)
+    - - crm:P3_has_note
+      - $(note)
+    - - heritageGraph:concernsEndowment
+      - $(concerns_endowment)~iri
+    - - heritageGraph:endowmentEventType
+      - $(endowment_event_type)
+    - - heritageGraph:endowmentDonor
+      - $(endowment_donor)~iri
+    - - heritageGraph:endowmentRecipient
+      - $(endowment_recipient)~iri
+    - - crm:P4_has_time-span
+      - $(has_timespan)~iri
+    - - crm:P7_took_place_at
+      - $(took_place_at)~iri
+    - - heritageGraph:hasAssertion
+      - $(has_assertion)~iri
+    - - prov:used
+      - $(used)~iri
+    - - prov:generated
+      - $(generated)~iri
+    - - prov:wasAssociatedWith
+      - $(was_associated_with)~iri
+    - - prov:wasInformedBy
+      - $(was_informed_by)~iri
+    - - prov:wasInfluencedBy
+      - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
+    - - prov:startedAtTime
+      - $(started_at_time)
+      - xsd:dateTime
+    - - prov:endedAtTime
+      - $(ended_at_time)
+      - xsd:dateTime
+    - - skos:exactMatch
+      - $(resolution.uri)~iri
+  hereditary_role_tenures:
+    sources:
+    - - 02_resolved.json~jsonpath
+      - $.hereditary_role_tenures[*]
+    s: $(id)
+    po:
+    - - a
+      - heritageGraph:HereditaryRoleTenure
+    - - rdfs:label
+      - $(name)
+    - - crm:P3_has_note
+      - $(note)
+    - - heritageGraph:roleHolder
+      - $(role_holder)~iri
+    - - heritageGraph:roleDuty
+      - $(role_duty)
+    - - heritageGraph:dutyFor
+      - $(duty_for)~iri
+    - - heritageGraph:mandatedBy
+      - $(mandated_by)~iri
+    - - heritageGraph:successionRule
+      - $(succession_rule)
+    - - heritageGraph:succeeds
+      - $(succeeds)~iri
+    - - heritageGraph:tenureOffice
+      - $(tenure_office)~iri
+    - - heritageGraph:tenureOpenedBy
+      - $(tenure_opened_by)~iri
+    - - heritageGraph:tenureClosedBy
+      - $(tenure_closed_by)~iri
+    - - crm:P4_has_time-span
+      - $(has_timespan)~iri
+    - - heritageGraph:hasAssertion
+      - $(has_assertion)~iri
+    - - heritageGraph:tenureHolder
+      - $(tenure_holder)~iri
+    - - prov:wasDerivedFrom
+      - $(was_derived_from)~iri
+    - - prov:wasAttributedTo
+      - $(was_attributed_to)~iri
+    - - prov:wasGeneratedBy
+      - $(was_generated_by)~iri
+    - - prov:generatedAtTime
+      - $(generated_at_time)
+      - xsd:dateTime
+    - - prov:wasInfluencedBy
+      - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
+    - - skos:exactMatch
+      - $(resolution.uri)~iri
+  custody_periods:
+    sources:
+    - - 02_resolved.json~jsonpath
+      - $.custody_periods[*]
+    s: $(id)
+    po:
+    - - a
+      - heritageGraph:CustodyPeriod
+    - - rdfs:label
+      - $(name)
+    - - crm:P3_has_note
+      - $(note)
+    - - heritageGraph:custodyHolder
+      - $(custody_holder)~iri
+    - - heritageGraph:custodyObject
+      - $(custody_object)~iri
+    - - crm:P4_has_time-span
+      - $(has_timespan)~iri
+    - - heritageGraph:custodyOpenedBy
+      - $(custody_opened_by)~iri
+    - - heritageGraph:custodyClosedBy
+      - $(custody_closed_by)~iri
+    - - heritageGraph:hasAssertion
+      - $(has_assertion)~iri
+    - - heritageGraph:tenureHolder
+      - $(tenure_holder)~iri
+    - - heritageGraph:tenureOffice
+      - $(tenure_office)~iri
+    - - heritageGraph:tenureOpenedBy
+      - $(tenure_opened_by)~iri
+    - - heritageGraph:tenureClosedBy
+      - $(tenure_closed_by)~iri
+    - - prov:wasDerivedFrom
+      - $(was_derived_from)~iri
+    - - prov:wasAttributedTo
+      - $(was_attributed_to)~iri
+    - - prov:wasGeneratedBy
+      - $(was_generated_by)~iri
+    - - prov:generatedAtTime
+      - $(generated_at_time)
+      - xsd:dateTime
+    - - prov:wasInfluencedBy
+      - $(was_influenced_by)~iri
+    - - heritageGraph:accessProtocol
+      - $(access_protocol)
     - - skos:exactMatch
       - $(resolution.uri)~iri

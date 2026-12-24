@@ -90,686 +90,749 @@ style: |
 <!-- _class: lead-slide -->
 
 # HeritageGraph Skills (`hg-skill`)
-## Engineering an Agentic, Ontology-Grounded Pipeline for Himalayan Cultural Heritage
+## An LLM-Minimal, Gated Pipeline from Archival Records to Ontology-Grounded RDF
 
 **Centre for Artificial Intelligence Research Nepal (CAIR-Nepal)**
-*Architecture, Technical Implementation, and Verification Walkthrough*
+*Architecture, design rationale, and evaluation design*
+
+<!--
+DEVELOPER NOTE
+This deck is grounded in the repository at branch `rewrite/strip-claude-trailer` (base commit b0c0dee).
+Every file path on a slide exists in the repo. Every number is either read from a file or labelled
+"planned" or "design". If you change code, re-check the slide that cites it. Speaker notes like this
+one carry developer-facing detail; slide bodies carry the argument.
+-->
 
 ---
 
-# Table of Contents
+# How to read this deck
 
-1. **Part I — Introduction & Motivation** (Domain complexity, HeritageGraph, why agentic skills?)
-2. **Part II — System Architecture & Run Lifecycle** (Orchestration, workspaces, manifest.json)
-3. **Part III — Pipeline Walkthrough (Stages 00–04)**
-   - Stage 00: Orchestrator & Execution Runtime
-   - Stage 01: Ingestion, Preprocessing & LinkML Container Extraction
-   - Stage 02: Entity Grounding, Multi-Authority Lookup & Review Queue
-   - Stage 03: Deterministic RDF Triplification & YARRRML Export
-   - Stage 04: Semantic Quality Gate & pySHACL Shape Validation
-4. **Part IV — Technical Deep Dive** (LinkML, CIDOC-CRM, LUX/Wikidata/Getty, Graded SKOS)
-5. **Part V — End-to-End Walkthrough** (Real dataset: Patan Durbar survey)
-6. **Part VI — Quality Assurance & Test Verification** (84 automated tests, coverage, gates)
-7. **Part VII — Current Status & Technical Roadmap**
-8. **Part VIII — Conclusion & Strategic Vision**
+| Audience | Read | Skip |
+|---|---|---|
+| **Researchers / reviewers** | Parts I, IV, VI, VIII (thesis, mechanisms, evaluation, limits) | Part VII |
+| **New developers** | Parts II, III, VII (layout, stages, workflow, extension) | Part VI statistics |
+| **Heritage domain experts** | Parts I, III (Stages 2 and 6), V | Part VII |
+
+* **[DEV]** slides are developer notes: where the code is, how to change it, what breaks.
+* **[ACADEMIC]** slides state a claim, the evidence for it, and what is *not* yet shown.
+* Evidence status is explicit: *verified in repo*, *design decision (ADR)*, or *planned*.
+* The evaluation (Part VI) is a **protocol and a working harness, not results**. No performance numbers are claimed.
+
+---
+
+# Contents
+
+1. **Part I** Problem, thesis and contributions
+2. **Part II** Architecture: seven stages, one run directory
+3. **Part III** Stage-by-stage walkthrough (00 to 06)
+4. **Part IV** Design mechanisms: schema-driven code, determinism, competency questions
+5. **Part V** Worked example from the golden fixture
+6. **Part VI** Evaluation design: research questions, baselines, protocol
+7. **Part VII** Developer guide: setup, tests, CI, extending, pitfalls
+8. **Part VIII** Limitations, open questions, roadmap
 
 ---
 
 <!-- _class: lead-slide -->
 
 # Part I
-## Introduction & Motivation
+## Problem, Thesis and Contributions
 
 ---
 
-# The Heritage Challenge: Himalayan Living Heritage
+# [ACADEMIC] The problem: heritage records are not generic text
 
-* **Heterogeneous Physical Records**: Archival survey reports (multi-page PDF), temple inventories (CSV/Excel), epigraphic inscriptions, and unstructured field journals.
-* **Living Heritage Complexity**: Monuments in Nepal are active ritual hubs, not static monuments. They are tightly coupled to:
-  * **Traditional Custodianship**: *Guthi* organizations (e.g. `SiGuthi`, `RajGuthi`, `SanaGuthi`) managing rituals and conservation.
-  * **Socio-Religious Synchronization**: Syncretic worship (*Newar Buddhist-Hindu deities*, e.g. *Karunamaya / Rato Machhindranath*).
-  * **Multiple Historical Eras**: Dates recorded in *Nepal Sambat* (NS), *Vikram Sambat* (VS), *Shaka Sambat* (ŚS), and Common Era (CE).
-* **The Failure of Generic Extractors**: Off-the-shelf NLP or ungrounded LLM scrapers hallucinate entities, flatten relationships, destroy temporal semantics, and emit disconnected JSON rather than validated Linked Open Data (LOD).
+* **Heterogeneous sources**: scanned survey PDFs, temple inventories (CSV/XLSX), JSON catalogs, plain-text transcriptions, TEI-XML editions.
+* **Living heritage**: structures are tied to custodial institutions (*Guthi*), rituals, festivals and syncretic Newar Buddhist-Hindu worship. The model must carry these relations, not only "a building with a date".
+* **Multiple calendars**: Nepal Sambat, Vikram Sambat, Shaka Samvat, CE. An unmarked year in a Nepali source is often VS, and an Indic year straddles two CE years.
+* **Homonymy is the main identity hazard**: many "Narayan Mandir", two "Balkumari Temple"s (ADR-0006, ADR-0007).
+* **Access is not uniform**: some knowledge is Guthi-internal or sacred and must not be published openly.
 
----
-
-# What is HeritageGraph & `hg-skill`?
-
-* **HeritageGraph Platform (`heritagegraph.ttl`)**:
-  * An open semantic knowledge graph initiative by **CAIR-Nepal** ([cairnepal.github.io/heritagegraphontology](https://cairnepal.github.io/heritagegraphontology/)).
-  * Models monuments, intangible festivals, architectural styles, Guthis, and structural interventions.
-  * Canonical URI namespace: `https://cair-nepal.org/heritagegraph/` (`heritageGraph:`).
-* **`hg-skill` Repository**:
-  * The production transformation engine converting unstructured and tabular archives into validated RDF Turtle (`.ttl`).
-  * Implemented as composable, modular agent skills under `skills/`:
-    * Deterministic code where precision is required (schema compilation, SHACL validation, URI minting).
-    * LLM/Agent-assisted capabilities where semantic inference is necessary (OCR text normalization, living heritage extraction).
+**Failure of the naive approach.** An LLM asked to "write the RDF" chooses classes, properties and *subject IRIs* itself. Its output can be valid and wrong at once: SHACL checks shape, not truth.
 
 ---
 
-# Pipeline Design Goals
+# [ACADEMIC] Thesis and contributions
 
-```
-  High Robustness           Semantic Precision          Sovereign URI Space
- (Multi-format inputs)    (LinkML & CIDOC-CRM LOD)    (cair-nepal.org base)
-           \                         |                         /
-            \                        |                        /
-             ▼                       ▼                       ▼
-    +---------------------------------------------------------------+
-    |         HERITAGEGRAPH SKILLS PIPELINE ARCHITECTURE            |
-    +---------------------------------------------------------------+
-             ▲                       ▲                       ▲
-            /                        |                        \
-           /                         |                         \
-   Full Reproducibility       Quality Assurance       Human-in-the-Loop
- (manifest.json provenance)  (Zero vacuous SHACL)    (Staged Review Queue)
-```
+**Thesis.** *Restrict the LLM to schema-constrained extraction. Do everything else with deterministic, schema-derived code and explicit gates.* The expected benefit is fewer identity errors and fewer unsupported triples than LLM-direct RDF, even when the baseline gets SHACL repair feedback. (A hypothesis: see Part VI.)
 
-1. **Deterministic Guarantees**: Identical inputs and schemas produce bit-identical RDF graphs.
-2. **Strict Validation Gates**: No invalid triple enters the global Knowledge Graph; graphs must satisfy pySHACL shapes.
-3. **Traceability**: Every run records full SHA-256 digests, git commits, and tool execution logs.
+| # | Contribution | Where (verified in repo) |
+|---|---|---|
+| C1 | One LinkML schema drives extraction validation, mapping and shapes | `schemas/HeritageGraph.yaml`, `generate_mapping.py` |
+| C2 | Identity owned by deterministic Stage 2: *reuse before mint*, homonym guard, honest confidence | ADR-0007, `resolve_entities.py` |
+| C3 | Two gates: non-vacuous SHACL, then a duplicate diff against the published KG | `validate.py`, `diff_graph.py` |
+| C4 | Per-fact evidence spans and three rights tiers carried into the bundle | `skills/common/evidence.py`, `package_bundle.py` |
+| C5 | Provenance by run directory and manifest; atomic and re-runnable | `skills/common/run_workspace.py`, ADR-0003 |
+| C6 | An evaluation harness: baselines, ablations, splits, paired statistics | `eval/`, `evals/evals_plan.md` |
+
+---
+
+# [ACADEMIC] Design principles
+
+1. **LLM only where judgement is irreplaceable.** Stage 1 extraction is the single non-deterministic step.
+2. **The schema is the single source of truth.** Mapping, YARRRML and extraction validation are generated from, or checked against, `HeritageGraph.yaml` (ADR-0002, ADR-0005).
+3. **Identity is not the LLM's job.** Subject IRIs are decided in Stage 2 by lookup, not by prompt (ADR-0007).
+4. **A wrong link is worse than no link.** Ambiguity goes to a human queue, not to an automatic merge.
+5. **Gates must be able to fail.** Empty graphs fail SHACL as vacuous; duplicates fail the diff gate.
+6. **Everything is traceable.** Source hash, schema version, git commit, stage attempts, evidence spans.
+7. **Rights travel with the data.** Sensitivity is computed per entity and applied at packaging.
 
 ---
 
 <!-- _class: lead-slide -->
 
 # Part II
-## System Architecture & Repository Layout
+## Architecture: Seven Stages, One Run Directory
 
 ---
 
-# Repository Organization
+# Pipeline at a glance
+
+```
+ RAW (PDF | CSV/TSV/XLSX | JSON | .txt | TEI .xml/.tei)
+   │  00 ingest            skills/01_heritage-extract/scripts/ingest_raw.py
+   ▼  00_preprocessed.json  chunks + evidence spans + sensitivity + candidate tags
+   │  01 extract  [LLM]    agent follows 01_heritage-extract/SKILL.md
+   ▼  01_extracted.json     LinkML Container, checked by validate_extraction.py
+   │  02 resolve           KG mirror → gazetteers → Wikidata / Getty / LUX
+   ▼  02_resolved.json + 02_review_queue.json
+   │  03 map               generated mapping, pure rdflib
+   ▼  03_graph.ttl
+   │  04 validate  ◆ GATE  pySHACL + coverage (rejects vacuous passes)
+   ▼  04_shacl_report.json          violations → back to Stage 1
+   │  05 diff      ◆ GATE  vs local Oxigraph mirror of the published KG
+   ▼  05_diff_report.json           duplicates → back to Stage 2
+   │  06 bundle            N-Quads + PROV-O + evidence + rights + checksums
+   ▼  06_contribution_bundle/  →  pull request
+```
+
+* **Only Stage 1 uses an LLM.** Stage 00 is the ingest half of the `01_heritage-extract` skill.
+* `skills/00_heritage-to-rdf` orchestrates stages 02 to 04 inside a run directory. `hg run` adds 05 and 06.
+
+---
+
+# [DEV] Repository layout
 
 ```
 hg-skill/
-├── schemas/                       # Authoritative upstream ontology definitions
-│   ├── HeritageGraph.yaml         # LinkML source schema (v1.0.1)
-│   ├── HeritageGraph.ttl          # Compiled OWL/RDFS ontology (4,244 triples)
-│   ├── HeritageGraph.shacl.ttl    # Authoritative SHACL validation shapes
-│   └── SOURCES.md                 # Upstream release tracking & sync instructions
-├── skills/                        # Autonomous transformation stages
-│   ├── 00_heritage-to-rdf/        # Pipeline runner & end-to-end orchestrator
-│   ├── 01_heritage-extract/       # Multi-format ingestion, OCR repair & LinkML extraction
-│   ├── 02_heritage-entity-resolution/ # Gazetteers, Wikidata, Getty, Yale LUX lookups
-│   ├── 03_heritage-rdf-mapper/    # Deterministic triplifier & YARRRML generator
-│   ├── 04_heritage-shacl-validate/# pySHACL conformance engine & coverage gate
-│   └── common/                    # Shared RunWorkspace & manifest engine
-├── runs/                          # Isolated execution workspaces (runs/<run_id>/)
-├── tests/                         # 84 automated pytest integration & regression tests
-└── docs/                          # Architecture Decision Records (ADRs) & specifications
+├── schemas/     HeritageGraph.yaml (LinkML) · .ttl (ontology) · .shacl.ttl · SOURCES.md
+├── skills/
+│   ├── heritagegraph-contribute/        the ONE installed entry skill (npx skills add)
+│   ├── 00_heritage-to-rdf/              orchestrator (stages 02-04)
+│   ├── 01_heritage-extract/             ingest, scanner, calendar_convert, validate_extraction
+│   ├── 02_heritage-entity-resolution/   resolve_entities, lookup_{mirror,wikidata,getty,lux}, gazetteers/
+│   ├── 03_heritage-rdf-mapper/          map_to_rdf, generate_mapping, assets/mappings/*.yaml
+│   ├── 04_heritage-shacl-validate/      validate.py, assets/shapes/*.shacl.ttl
+│   ├── 05_heritage-diff/                diff_graph.py
+│   ├── 06_heritage-contribute/          package_bundle.py
+│   └── common/                          run_workspace, evidence, eval_condition (package `hg_common`)
+├── src/hg/      CLI facade: cli, sync, doctor, mirror, cache
+├── eval/        evaluation harness (package `eval`)
+├── evals/       evals_plan.md: evaluation and paper plan
+├── tests/       56 modules, 451 collected tests; competency/, fixtures/, golden/
+├── docs/        adr/0001-0007 · proposals/ · spec-*.md
+└── .github/workflows/   contributions-ci · validate-skills · release
 ```
+
+<!--
+DEVELOPER NOTE
+pyproject.toml maps package `hg` to src/hg, `hg_common` to skills/common, and ships `eval`.
+Install MUST be editable (`pip install -e ".[dev]"`): the CLI locates skills/, schemas/ and runs/
+relative to the checkout. `hg doctor` and `hg run` refuse a non-editable layout.
+Only `heritagegraph-contribute` is installed into agents; the numbered skills are internal.
+-->
 
 ---
 
-# End-to-End Execution Flow
+# [DEV] Run workspace and manifest (ADR-0003)
 
 ```
-+-----------------------------------------------------------------------------------+
-| RAW SOURCES: PDF Survey Reports | Tabular Monuments (CSV/XLSX) | Catalog JSON    |
-+-----------------------------------------------------------------------------------+
-                                          |
-                                          v  [Stage 01: ingest_raw.py / ingest_tabular.py]
-+-----------------------------------------------------------------------------------+
-| 00_preprocessed.json: Cleaned text, tables, living heritage tags (Guthi, Era, etc)|
-+-----------------------------------------------------------------------------------+
-                                          |
-                                          v  [Stage 01: validate_extraction.py]
-+-----------------------------------------------------------------------------------+
-| 01_extracted.json: Validated LinkML Container (structures, places, guthis, etc.)  |
-+-----------------------------------------------------------------------------------+
-                                          |
-                                          v  [Stage 02: resolve_entities.py]
-+-----------------------------------------------------------------------------------+
-| 02_resolved.json + 02_review_queue.json: Grounded to Wikidata, Getty, LUX, Gazette|
-+-----------------------------------------------------------------------------------+
-                                          |
-                                          v  [Stage 03: map_to_rdf.py / heritagegraph.yaml]
-+-----------------------------------------------------------------------------------+
-| 03_graph.ttl: Deterministic RDF Turtle Graph with graded SKOS & sovereign URIs    |
-+-----------------------------------------------------------------------------------+
-                                          |
-                                          v  [Stage 04: validate.py / pySHACL]
-+-----------------------------------------------------------------------------------+
-| 04_shacl_report.json: Quality Gate Conformance & Shape Coverage Metrics           |
-+-----------------------------------------------------------------------------------+
+runs/<date>_<slug>/
+├── manifest.json          provenance envelope
+├── archive/               earlier manifests kept by `hg run --force`
+├── 00_preprocessed.json   01_extracted.json   02_resolved.json   02_review_queue.json
+├── 03_graph.ttl           04_shacl_report.json   05_diff_report.json
+└── 06_contribution_bundle/
 ```
 
----
+**Manifest records**: source SHA-256, git commit and dirty flag, schema version, hashes of mapping, shapes and gazetteers, mirror snapshot hash and whether it was verified, and per stage an append-only `attempts[]` with timestamps, status, error, and `{path, sha256}` of every input and output.
 
-# RunWorkspace: Isolated Execution & Provenance
-
-* **Module**: `skills/common/run_workspace.py` ([`RunWorkspace`](../../skills/common/run_workspace.py))
-* **Design Decision (ADR-0003)**: No shared mutable state. Every pipeline execution creates an isolated folder under `runs/<timestamp>_<slug>/`.
-* **Standardized Stage Artifacts**:
-  * `00_preprocessed.json`: Raw chunks and scanned candidate tags.
-  * `01_extracted.json`: Schema-validated LinkML Container.
-  * `02_resolved.json`: Reconciled entities with external URIs & `match_type`.
-  * `02_review_queue.json`: Staged ambiguous or ungrounded items for human review.
-  * `03_graph.ttl`: Triplified RDF Turtle knowledge graph.
-  * `04_shacl_report.json`: Detailed SHACL conformance report.
-  * `manifest.json`: Complete cryptographic provenance envelope.
-
----
-
-# Manifest-Driven Reproducibility (`manifest.json`)
-
-```json
-{
-  "run_id": "2026-10-25_idjmss-patan",
-  "status": "completed",
-  "source": {
-    "file_name": "admin,+IDJMSS-1(1)_89-103.pdf",
-    "byte_size": 143382,
-    "sha256": "60c4dcc35da1680aa6ae00d2648b70697ea47b6759e98a146cfa09b31f2743e6"
-  },
-  "environment": {
-    "schema_version": "1.0.1",
-    "git_commit": "04fdc31",
-    "python_version": "3.11.9"
-  },
-  "stages": {
-    "stage_00_ingest": { "status": "success", "duration_seconds": 0.01 },
-    "stage_01_extract": { "status": "success", "metrics": { "total_entities": 15 } },
-    "stage_02_resolve": { "status": "success", "metrics": { "linked": 1, "local": 14 } },
-    "stage_03_map": { "status": "success", "metrics": { "triples": 11, "mapping": "heritagegraph" } },
-    "stage_04_validate": { "status": "success", "metrics": { "conforms": true, "violations": 0 } }
-  }
-}
-```
-
-Every run logs input hashes, git commit, duration, tool versions, and stage metrics.
+**Safety properties (each has a test)**
+* Atomic writes: no half-written artifact (`test_atomic_write.py`).
+* A crashed stage is `failed`, never left `in_progress` (`test_stage_lifecycle.py`).
+* Editing `01_extracted.json` invalidates downstream output (`test_stale_artifacts.py`).
+* Re-init is refused without `--force`; manifest updates are locked (`test_run_reinit.py`, `test_run_workspace.py`).
 
 ---
 
 <!-- _class: lead-slide -->
 
 # Part III
-## Pipeline Walkthrough (Stages 00–04)
+## Stage-by-Stage Walkthrough
 
 ---
 
-# Stage 00: Pipeline Orchestrator
+# Stage 00/01: Ingestion and the extraction contract
 
-* **Skill Location**: `skills/00_heritage-to-rdf/`
-* **Driver Script**: [`skills/00_heritage-to-rdf/scripts/run_pipeline.py`](../../skills/00_heritage-to-rdf/scripts/run_pipeline.py)
-* **Functionality**:
-  * Dispatches stages in strict topological sequence: `01_extract` $\rightarrow$ `02_resolve` $\rightarrow$ `03_map` $\rightarrow$ `04_validate`.
-  * Automatically coordinates inputs and outputs using `RunWorkspace`.
-  * Supports interactive human-in-the-loop pass-through (`--interactive`).
-  * Employs configurable ontology targets (`--ontology heritagegraph` vs `--ontology cidoc-crm`).
-* **CLI Invocation**:
-  ```bash
-  # Run stages 2 through 4 end-to-end on a staged extraction
-  python skills/00_heritage-to-rdf/scripts/run_pipeline.py --run-dir runs/<run_id>
-  ```
+**Ingest** (`ingest_raw.py` → `ingest_pdf.py`, `ingest_tabular.py`, `ingest_text.py`)
+* Suffixes: `.pdf .csv .tsv .xlsx .json .txt .xml .tei` (`test_stage0_text_tei.py`, `test_stage1_pdf.py`, `test_stage1_tabular.py`).
+* Every chunk carries an `evidence_span` (page, paragraph or table cell), a `sensitivity` tier and a `license`.
+* Conservative OCR-noise repair on the text layer. Scanned pages are *flagged* (`is_scanned`), **not OCR'd**.
+
+**Scan** (`recognize_heritage.py`): lexicons are read from the LinkML enums, so they cannot drift from the schema. It tags Guthi types, architectural styles, NS/VS/ŚS/CE dates with ISO bounds, eras and traditions, and seeds the extraction prompt with verified candidates.
+
+**Extract** (agent, `01_heritage-extract/SKILL.md`): writes a LinkML `Container` with `structures`, `iconographic_objects`, `persons`, `guthis`, `festivals`, `production_events`, `places`.
+
+**Validate** (`validate_extraction.py`): required fields, enum bounds, slot ranges, evidence-link referential integrity. This feedback loop is what the `A-noFeedback` ablation switches off.
 
 ---
 
-# Stage 01: Ingestion & Preprocessing
+# Stage 01: Dates are computed by code, not by the model
 
-* **Problem**: Raw field reports and spreadsheets have messy OCR breaks, inconsistent headers, and unstandardized cultural terminology.
-* **Scripts**:
-  * `ingest_raw.py`: Format router dispatching to PDF, CSV, XLSX, or JSON parsers.
-  * `ingest_pdf.py`: Uses `pypdf` to extract text, strip running headers/footers, and rejoin hyphenated line breaks.
-  * `ingest_tabular.py`: Distinguishes structured administrative metadata from free-text architectural descriptions.
-  * `recognize_heritage.py`: Regex and lexicon scanning for living heritage elements.
-* **Output (`00_preprocessed.json`)**:
-  * Normalized text chunks paired with pre-identified candidate tags for Guthis, Eras, and Architectural Styles.
+`calendar_convert.py` turns an era date into a **conservative Gregorian interval** (CIDOC `P82a`/`P82b`, `xsd:dateTime`).
 
----
-
-# Stage 01: Living Heritage Scanner
-
-[`recognize_heritage.py`](../../skills/01_heritage-extract/scripts/recognize_heritage.py) scans text against controlled vocabularies defined in LinkML enums:
-
-| Category | Recognized Patterns & Permissible Values | Ontology Mapping |
+| Era | CE start | Bounds returned |
 |---|---|---|
-| **Architectural Style** | `Pagoda`, `Shikhara`, `Chaitya`, `Stupa`, `Dome` | `heritageGraph:hasArchitecturalStyle` |
-| **Guthi Types** | `SiGuthi`, `RajGuthi`, `JatraGuthi`, `PujaGuthi`, `TempleGuthi`, `SanaGuthi` | `heritageGraph:Guthi` |
-| **Calendar Eras** | `Nepal Sambat (NS)`, `Vikram Sambat (VS)`, `Shaka Sambat (ŚS)`, `CE/BCE` | `heritageGraph:CalendarSystem` |
-| **Religious Traditions** | `Buddhist`, `Shaiva`, `Vaishnava`, `Shakta`, `Newar Syncretic` | `heritageGraph:hasReligiousTradition` |
+| Nepal Sambat (NS) | N + 879 | `(N+879)-10-01 .. (N+880)-11-30` |
+| Vikram Sambat (VS/BS) | N − 57 | `(N−57)-03-01 .. (N−56)-11-30` |
+| Shaka Samvat (ŚS) | N + 78 | `(N+78)-03-01 .. (N+79)-04-30` |
+| CE / BCE | N / 1−N | calendar year (astronomical for BCE, XSD 1.1) |
 
-*Prevents LLM extraction errors by seeding the extraction prompt with verified candidates.*
+* A bare year with **no era is refused**: in Nepali sources it is often VS.
+* "c." marks `Circa` and **never widens bounds by an invented margin**.
+* Windows absorb Julian/Gregorian drift before the Gregorian reform.
+* Exit 1 means "not understood": record the text, leave bounds empty.
 
----
-
-# Stage 01: LinkML Container Extraction
-
-* **Script**: [`validate_extraction.py`](../../skills/01_heritage-extract/scripts/validate_extraction.py)
-* **Design Decision (ADR-0002)**: Intermediate extraction data MUST conform to the LinkML `Container` class in `schemas/HeritageGraph.yaml`.
-* **Container Schema Collections**:
-  ```yaml
-  Container:
-    tree_root: true
-    slots:
-      - structures              # Architectural structures (monuments, shrines)
-      - iconographic_objects    # Statues, murtis, inscriptions, chaityas
-      - persons                 # Artisans, patrons, rulers, donors
-      - guthis                  # Custodial guthi organizations
-      - festivals               # Living cultural events and jatras
-      - production_events       # Consecration and building events
-      - places                  # Wards, toles, cities, complexes
-  ```
-* **Validation**: Validates required fields, enum boundaries, and slot ranges before writing `01_extracted.json`.
+*Why*: calendar arithmetic is the kind of task an LLM does confidently and wrongly. Tests: `test_calendar_convert.py`.
 
 ---
 
-# Stage 02: Entity Resolution & Grounding
+# Stage 02: Entity resolution (ADR-0006, ADR-0007)
 
-* **Problem**: Kathmandu Valley heritage contains rampant homonyms (e.g. 50+ *Radha Krishna* or *Narayan* temples) and local institutions unindexed by global authorities.
-* **Script**: [`resolve_entities.py`](../../skills/02_heritage-entity-resolution/scripts/resolve_entities.py)
-* **Multi-Authority Lookup**:
-  * **Local Gazetteers** (`gazetteers/*.csv`): High-confidence internal index of local Newar places, toles, and historical monuments.
-  * **Wikidata** (`lookup_wikidata.py`): Public search via `wbsearchentities` API.
-  * **Getty Vocabularies** (`lookup_getty.py`): SPARQL queries against Getty AAT (concepts/materials), ULAN (artists), and TGN (places).
-  * **Yale LUX** (`lookup_lux.py`): Linked Art REST queries for museum items, collections, concepts, and places.
+**Lookup order** (`resolve_entities.py`): **KG mirror** (`lookup_mirror.py`) → curated gazetteers (`gazetteer_match.py`) → Wikidata (`wbsearchentities`), Getty AAT/ULAN/TGN (SPARQL), Yale LUX (Linked Art).
 
----
+| Status | Meaning | Review queue |
+|---|---|---|
+| `linked` | an existing KG entity, or a confident gazetteer match | no |
+| `ambiguous` | several candidates, or a lone label hit the context does not support | **yes** |
+| `local` | nothing found; a `<kind>/<slug>` URI is *proposed* | **yes** |
 
-# Stage 02: Sovereign URIs & Graded SKOS
-
-* **Sovereign URI Policy**:
-  * HeritageGraph **never replaces an entity's primary subject URI** with an external authority URI.
-  * Every entity receives a canonical HeritageGraph URI:
-    `https://cair-nepal.org/heritagegraph/<kind>/<slug>`
-  * External authorities are linked as outbound assertions.
-* **Graded Mapping Semantics (Ticket #26)**:
-  * Instead of flattening all links into `skos:exactMatch`, Stage 2 captures explicit semantic relationship degrees:
-    * `exact` $\rightarrow$ `skos:exactMatch` (Identical concept)
-    * `close` $\rightarrow$ `skos:closeMatch` (Similar/syncretic concept)
-    * `broad` $\rightarrow$ `skos:broadMatch` (Specific style to general AAT term)
-    * `narrow` $\rightarrow$ `skos:narrowMatch` (Broader category to specialized item)
-    * `sameAs` $\rightarrow$ `owl:sameAs` (Co-referent physical individual)
+**Reuse before mint.** On a link to an existing HeritageGraph IRI, Stage 2 **replaces the Container id and every reference to it**. The old id is kept in `resolution.original_id`. External authorities (Wikidata, Getty, LUX) **never replace the subject**; they become `skos:*Match` triples.
 
 ---
 
-# Stage 02: Human-in-the-Loop Review Queue
+# Stage 02: Why the guards exist
 
-```
-                     01_extracted.json
-                             │
-                             ▼
-              [ Automated Gazetteer Matching ]
-                             │
-            ┌────────────────┴────────────────┐
-      (Exact Match)                     (Ambiguous / No Match)
-            │                                 │
-            ▼                                 ▼
-    Assign URI + Match Type           Mint Local Sovereign URI
-    status: "linked"                  status: "local"
-                                              │
-                                              ▼
-                                 [ Fetch External Candidates ]
-                                 (Wikidata, Getty, Yale LUX)
-                                              │
-                      ┌───────────────────────┴───────────────────────┐
-             (Non-Interactive CI)                           (--interactive CLI)
-                      │                                               │
-                      ▼                                               ▼
-          Stage to 02_review_queue.json                 Curator Terminal Session:
-          (Zero pipeline stalls; CI passes)             Select candidate / Match Type
-                                                        Append to curated-links.csv
-```
+**Gazetteer homonym guard.** A row links automatically only if its `kind` equals the entity's kind **and** either it comes from `curated-links.csv` (a human decision) **or** it is the only same-kind row **and**, for homonym-prone kinds (structure, object, person, group, event), it shares a non-generic context word with the mention.
+
+**Honest confidence.** `confidence_basis` is `exact-uri`, `human`, `rule-prior` (a fixed value per rule, **not a calibrated probability**) or `none`. Local proposals carry `null`.
+
+**Visible failures.** A failed mirror, Wikidata, Getty or LUX lookup is written to the queue item's `lookup_errors`. It never looks like "no candidates".
+
+**Curation compounds.** `--interactive` opens a terminal review. Decisions append to `curated-links.csv` with `curator`, `curated_at`, `mapping_justification` (`semapv:ManualMappingCuration`) and `source_run`, following SSSOM.
+
+*Trade-off accepted in ADR-0007*: fewer automatic links, more review items. A false merge costs more than a false split.
 
 ---
 
-# Stage 03: Deterministic RDF Triplifier
+# Stage 02: Graded matches, not blanket `exactMatch`
 
-* **Problem**: Triplification must be strictly deterministic, reproducible, and verifiable. Direct code hacks lead to schema drift.
-* **Script**: [`map_to_rdf.py`](../../skills/03_heritage-rdf-mapper/scripts/map_to_rdf.py)
-* **Inputs**: `02_resolved.json` + Declarative Mapping (`heritagegraph.yaml`).
-* **Core Characteristics**:
-  * Pure Python execution using **RDFLib** (zero external dependencies).
-  * Sub-second execution for hundreds of entities.
-  * Emits typed RDF statements with bound prefixes (`heritageGraph:`, `crm:`, `skos:`, `owl:`, `prov:`).
-  * Captures unmapped fields in execution metrics to prevent silent data loss.
+| `match_type` | RDF predicate | Use |
+|---|---|---|
+| `exact` | `skos:exactMatch` | same concept |
+| `close` | `skos:closeMatch` | similar or syncretic concept |
+| `broad` | `skos:broadMatch` | specific style → general AAT term |
+| `narrow` | `skos:narrowMatch` | general → specific |
+| `sameAs` | `owl:sameAs` | co-referent physical individual |
 
----
+Tests: `test_stage3_entity_links.py`, `test_resolution_identity.py`; the mirror path in `test_stage2_mirror_resolution.py` and `test_mirror_type_gate.py` (a candidate's RDF type must be compatible with the entity's kind before it can match).
 
-# Stage 03: Mapping Generation from LinkML
-
-* **Generator Script**: [`generate_mapping.py`](../../skills/03_heritage-rdf-mapper/scripts/generate_mapping.py)
-* **Single Source of Truth**:
-  * Instead of hand-authoring mapping rules, `generate_mapping.py` compiles `schemas/HeritageGraph.yaml` directly into:
-    1. **Native Mapping**: `heritagegraph.yaml` (executed by `map_to_rdf.py`).
-    2. **W3C YARRRML**: `heritagegraph.yarrrml.yaml` (exported for RML engines).
-* **Hand-Written Overrides (`heritagegraph.overrides.yaml`)**:
-  * Layers surgical exceptions over generated rules (e.g., mapping `note` to `rdfs:comment` or suppressing inherited slots).
-* **CI Freshness Gate**:
-  ```bash
-  python skills/03_heritage-rdf-mapper/scripts/generate_mapping.py --check
-  ```
-  *Exits with code 1 if committed mappings drift from the LinkML schema.*
+<!--
+DEVELOPER NOTE
+Type gate: src/hg/mirror.py::_is_compatible_type compares the CLASS NAME (last path or fragment
+segment), not the whole IRI, so the namespace "heritagegraph" can never match a kind. The
+kind→class table lives in the same function. Add a class there if you add a kind.
+-->
 
 ---
 
-# Stage 04: Quality Gate & pySHACL Validation
+# Stage 03: Deterministic triplification from a generated mapping
 
-* **Problem**: Syntactically valid RDF can still violate semantic constraints (missing coordinates, untyped references, invalid calendar enums).
-* **Script**: [`validate.py`](../../skills/04_heritage-shacl-validate/scripts/validate.py)
-* **Engine**: **pySHACL** validating `03_graph.ttl` against [`HeritageGraph.shacl.ttl`](../../schemas/HeritageGraph.shacl.ttl).
-* **Prevention of Vacuous Passes**:
-  * A validator that tests an empty graph or a graph with incorrect namespace prefixes might report `CONFORMS: True` while checking zero shapes.
-  * Stage 4 computes **per-shape coverage**. If zero shapes match the data graph, it marks the run as a **Vacuous Pass Failure** (`"vacuous": true`) and exits with code 1.
+* `map_to_rdf.py` (pure Python, rdflib) applies a declarative mapping. No LLM, no network.
+* `generate_mapping.py` compiles `HeritageGraph.yaml` into **`heritagegraph.yaml`** (native) and **`heritagegraph.yarrrml.yaml`** (W3C YARRRML, ADR-0005). Hand exceptions live in `heritagegraph.overrides.yaml`.
+* **Freshness gate**: `generate_mapping.py --check` exits 1 if committed mappings drift from the schema (`test_stage3_generate_mapping.py`).
+* Unmapped fields are counted in metrics so data is not silently dropped.
+* `cidoc-crm.yaml` is an alternate target. The **native HeritageGraph mapping is the default** (ADR-0004).
+
+**Known limit.** The Container has no type-designator slot yet, so every structure is emitted as `heritageGraph:ArchitecturalStructure`, never `Temple`, `Stupa`, etc. (GLOSSARY.md).
+
+**Determinism test.** `test_golden_fixture_isomorphism.py` compares output with `tests/fixtures/golden_expected.ttl` by graph isomorphism, so blank-node and ordering noise cannot hide or fake a difference.
+
+---
+
+# Stage 04: A quality gate that can fail
+
+* `validate.py`: pySHACL against shapes in `skills/04_heritage-shacl-validate/assets/shapes/`:
+  `HeritageGraph.shacl.ttl` (82 node shapes, upstream), `HeritageGraph.domain.shacl.ttl` (domain rules), `cidoc-crm.shacl.ttl` (alternate target).
+* **Per-shape coverage.** A graph with wrong prefixes can report `conforms: true` while *no shape matched any node*. Stage 4 computes coverage and fails such runs as **vacuous** (`test_stage4_coverage.py`).
+* **Domain shapes** add rules the upstream shapes lack (`test_stage4_domain_shapes.py`).
+* A violation returns the run to Stage 1; the report names the focus node and path.
+
+**[ACADEMIC] Claim and its limit.** SHACL establishes *structural* conformance. It does not establish that the temple exists or that the Guthi is right. This "validity vs correctness" gap is itself measured in RQ4.
+
+---
+
+# Stage 05: Duplicate gate against the published KG
+
+* `hg sync` downloads the latest KG snapshot (checksummed, anonymous access to the CAIR-Nepal open-data bucket) into a cache.
+* `src/hg/mirror.py` loads it into an **embedded Oxigraph** store (`pyoxigraph`): no server, no daemon.
+* `diff_graph.py::compute_diff` classifies each subject in the run graph:
+
+| Class | Rule |
+|---|---|
+| `existing_references` | subject or object IRI is exactly in the mirror |
+| `suspected_duplicates` | new IRI, but the mirror has an exact label match **or** a candidate scoring ≥ 0.85 |
+| `new_entities` | everything else |
+
+* Exit code 1 on unreviewed suspected duplicates (`--no-fail` to report only). Output: `05_diff_report.json`.
+
+**Why this stage exists.** Duplicate minting is the main contributor failure mode, and SHACL **cannot** detect it (`docs/spec-local-kg-mirror-pyoxigraph-contributions.md`).
+
+---
+
+# Stage 06: Contribution bundle, evidence and rights
+
+`package_bundle.py` writes `06_contribution_bundle/`:
+
+| File | Content |
+|---|---|
+| `contribution-graph.nq` | triples in this contribution's **named graph**, plus a `<graph>/meta` graph |
+| `provenance.ttl` | PROV-O activity, `wasAssociatedWith`, `wasGeneratedBy`, `wasDerivedFrom` source hash |
+| evidence file | per-fact source spans (page, paragraph, cell) |
+| `rights.json` | per-entity sensitivity and licence |
+| `bundle.json` | UUID, timestamps, file checksums, `distribution` |
+
+**Rights model** (`skills/common/evidence.py`): tiers `public` < `guthi-internal` < `restricted-sacred`. An entity takes the **most restrictive tier among its source chunks**. An entity with no linked chunk inherits the run's floor.
+* `hg bundle` warns on restricted entities and sets `distribution: "restricted"`.
+* `--public-only` drops every triple whose subject **or object** is restricted, so neither the fact nor the entity's existence is published. The count goes in `excluded_triples`.
+* The bundle **flags and filters; it does not block.** Sharing a flagged bundle is a curator decision.
 
 ---
 
 <!-- _class: lead-slide -->
 
 # Part IV
-## Technical Deep Dive
+## Design Mechanisms
 
 ---
 
-# LinkML Schema as Authoritative Backbone
+# [ACADEMIC] The schema as single source of truth
 
-* **File**: `schemas/HeritageGraph.yaml` (v1.0.1)
-* LinkML (Linked Open Data Modeling Language) provides:
-  1. Human-readable YAML object-oriented modeling with inheritance (`is_a`).
-  2. Single source of truth compiling into:
-     - Python dataclasses.
-     - JSON Schema for Stage 1 validation.
-     - OWL / RDF Turtle ontology ([`HeritageGraph.ttl`](../../schemas/HeritageGraph.ttl)).
-     - SHACL validation shapes ([`HeritageGraph.shacl.ttl`](../../schemas/HeritageGraph.shacl.ttl)).
-     - Pipeline mapping configurations ([`heritagegraph.yaml`](../../skills/03_heritage-rdf-mapper/assets/mappings/heritagegraph.yaml)).
+```
+              schemas/HeritageGraph.yaml + HeritageGraph-container.yaml  (LinkML, v2.0.0)
+   ┌──────────────┬──────────────────┬───────────────────────┬──────────────────┐
+   ▼              ▼                  ▼                       ▼                  ▼
+ Stage 01       Stage 01          Stage 03                Stage 03          Stage 04
+ enums →        Container         generate_mapping.py     YARRRML export    HeritageGraph
+ scanner        validation        → heritagegraph.yaml    (ADR-0005)        .shacl.ttl
+```
 
-*Eliminates manual discrepancies across schema, validation, and serialization tiers.*
+* **Argument.** Every place that could disagree about the model is derived from, or checked against, one file. Drift becomes a failing test, not a code-review hope.
+* **Upstream tracking.** `schemas/SOURCES.md` records origin; `python scripts/update_ontology.py --ref <tag|branch>` fetches another release; `hg sync` fetches ontology assets.
 
----
+**Ontology 2.0.0 and the `w3id.org` namespace** ([ADR-0008](../adr/0008-w3id-namespace-and-ontology-2.0.0.md)). All IRIs are under `https://w3id.org/heritagegraph/` (`cair-nepal.org` up to 1.1.0); local names are unchanged. `Container` now lives in `HeritageGraph-container.yaml`. The mirror rewrites the old prefix when it loads a legacy snapshot, so reuse-before-mint still matches the live graph, which was still on 1.1.0 and the old namespace when this was written.
 
-# Dual-Track Ontology Modeling
-
-`hg-skill` supports two distinct semantic representations:
-
-| Dimension | Native HeritageGraph (`heritagegraph.yaml`) | CIDOC-CRM (`cidoc-crm.yaml`) |
+| | Native HeritageGraph (default) | CIDOC-CRM (alternate) |
 |---|---|---|
-| **Target Audience** | Nepal Heritage researchers, SPARQL endpoints | International museum interoperability |
-| **Classes** | `heritageGraph:ArchitecturalStructure`, `Guthi`, `Stupa` | `crm:E22_Human-Made_Object`, `E39_Actor` |
-| **Living Heritage** | Direct properties (`managedByGuthi`, `enshrinesDeity`) | Reified event nodes (`E12_Production`, `E7_Activity`) |
-| **Shape Validation** | Comprehensive (`HeritageGraph.shacl.ttl`) | Permissive subset (`--allow-crm-only`) |
-| **Pipeline Default** | **Active Default** (ADR-0004) | Alternate export target |
+| Audience | Nepal heritage researchers, SPARQL | international museum interoperability |
+| Living heritage | direct (`managedByGuthi`) | via events (`E12_Production`, `E7_Activity`) |
+| Shapes | full | permissive subset |
 
 ---
 
-# External LOD Connectivity: LUX, Wikidata, Getty
+# [ACADEMIC] Determinism boundary and reproducibility
 
-Implemented lookup adapters under `skills/02_heritage-entity-resolution/scripts/`:
+| Stage | Deterministic? | Evidence |
+|---|---|---|
+| 00, 02\*, 03, 04, 05, 06 | yes, given pinned inputs | golden isomorphism, stale-artifact and atomic-write tests |
+| 01 extract | **no (LLM)** | variance to be *measured* (E6) |
 
-```
-           +---------------------------------------------+
-           |         lookup_lux.py (Yale LUX)            |
-           | REST Search API & 'luxy' Linked Art wrapper |
-           +---------------------------------------------+
-                                 │
-           +---------------------------------------------+
-           |        lookup_wikidata.py (Wikidata)        |
-           | wbsearchentities REST API (Q-identifiers)   |
-           +---------------------------------------------+
-                                 │
-           +---------------------------------------------+
-           |          lookup_getty.py (Getty LOD)        |
-           | SPARQL endpoint (AAT, ULAN, TGN vocabularies)|
-           +---------------------------------------------+
-```
+\* Stage 2 is deterministic given the same snapshot, gazetteers and network answers. Live Wikidata, Getty and LUX results can change. The manifest hashes the local inputs and `lookup_errors` records failures.
 
-*Resilient design*: Each client handles network timeouts, character encoding, and HTTP errors gracefully, falling back to local minting without crashing the pipeline.
+**Pinned dependencies** (`pyproject.toml`): `pyoxigraph 0.5.11`, `rdflib 7.6.0`, `pyshacl 0.40.1`, `jsonschema 4.26.0`, `pypdf 6.21.0`, `openpyxl 3.1.5`, `pyyaml 6.0.3`, `requests 2.34.2`.
+
+**Provenance for the LLM step.** `record_extraction_provenance.py --run-dir ... --model-id ... --temperature ...` writes `01_extraction_provenance.json`, so the one stochastic stage is at least attributable.
+
+*Stated honestly:* deterministic Stages 2 to 6 do **not** make a whole run bit-identical. The claim is "deterministic after extraction".
 
 ---
 
-# YARRRML / RML Interoperability (ADR-0005)
+# [ACADEMIC] Competency questions: testing the model against use
 
-* **Why not direct CSV-to-TTL via RML?**
-  * Direct RML bypasses living heritage NER, diacritic folding, and human review.
-  * Standard RML engines introduce heavy non-Python dependencies (Java JRE or Node.js).
-* **The Solution (ADR-0005)**:
-  * Keep the pure-Python pipeline (`map_to_rdf.py`) as the fast in-repo engine.
-  * Generate standards-compliant **YARRRML** (`heritagegraph.yarrrml.yaml`) targeting `02_resolved.json`:
-  ```yaml
-  mappings:
-    structures:
-      sources:
-        - ['02_resolved.json~jsonpath', '$.structures[*]']
-      s: $(id)
-      po:
-        - [a, heritageGraph:ArchitecturalStructure]
-        - [rdfs:label, $(name)]
-        - [heritageGraph:managedByGuthi, $(managed_by_guthi)~iri]
-        - [skos:exactMatch, $(resolution.uri)~iri]
-  ```
+`tests/test_competency_questions.py` runs **8 SPARQL questions** (`tests/competency/cq01` to `cq08`) against Stage 3 output of a small fixture (`tests/competency/container.json`).
+
+| CQ | Question (abridged) |
+|---|---|
+| 01, 02 | Which Guthis manage which structures? Which structures are in a place? |
+| 03 | Which Guthis maintain Pagoda-style structures in Lalitpur? |
+| 04, 05 | Rituals of structures; Guthis with structures **and** rituals |
+| 06, 07 | Construction dates; structures built before 1700 |
+| 08 | Structures **without** a Guthi (negation) |
+
+* Every `heritageGraph:` term in a query must be defined in `schemas/HeritageGraph.ttl`, so questions cannot drift from the ontology.
+* **Method.** Competency questions are the standard ontology-engineering check that a model supports its intended queries. Here they are regression tests: if a mapping change breaks a real curator question, CI fails.
+* Add one: drop `cqNN-*.rq` (first line `# CQ: ...`) in `tests/competency/` and the expected rows in the test.
 
 ---
 
 <!-- _class: lead-slide -->
 
 # Part V
-## Practical End-to-End Walkthrough
-### Transforming Patan Durbar Square Survey Data
+## Worked Example from the Golden Fixture
 
 ---
 
-# Input: Raw Survey Report & Tabular Metadata
-
-* **Real Dataset**: `runs/2026-10-25_idjmss-patan/` (from academic architectural survey of Patan Durbar Square monuments).
-* **Raw Ingestion**:
-  ```bash
-  python skills/01_heritage-extract/scripts/ingest_raw.py survey_patan.pdf
-  ```
-* **Preprocessed Text & Candidates** (`00_preprocessed.json`):
-  * Normalized unicode text chunks.
-  * Tagged candidates:
-    * `"Krishna Mandir"` $\rightarrow$ Style: `Shikhara`
-    * `"Char Narayan Mandir"` $\rightarrow$ Style: `Pagoda`
-    * `"Bishwanath Mandir"` $\rightarrow$ Style: `Pagoda`
-    * Chronology: `BCE`, `17th Century`, `2015 earthquake retrofitting`
-
----
-
-# Intermediate: Validated LinkML Container
-
-From `runs/2026-10-25_idjmss-patan/01_extracted.json`:
+# Input → Container (`tests/fixtures/golden_container.json`)
 
 ```json
 {
-  "id": "heritageGraph:batch-patan-durbar-survey-001",
+  "id": "heritageGraph:batch-golden-fixture-01",
+  "places": [
+    { "id": "heritageGraph:place-patan", "name": "Patan", "sensitivity": "public" }
+  ],
   "structures": [
     {
       "id": "heritageGraph:struct-krishna-mandir",
-      "name": "Krishna Mandir",
-      "has_architectural_style": "Shikhara",
-      "has_current_location": "heritageGraph:place-patan-durbar-square",
-      "note": "Iconic multi-tiered stone temple dedicated to Krishna in Patan Durbar Square."
-    },
-    {
-      "id": "heritageGraph:struct-sundari-chowk",
-      "name": "Sundari Chowk",
-      "has_current_location": "heritageGraph:place-patan-durbar-square",
-      "note": "Royal palace courtyard renowned for master woodcarvings and stone architecture."
+      "name": "कृष्ण मन्दिर (Krishna Mandir)",
+      "note": "Stone temple in Patan Durbar Square",
+      "existence_status": "Extant",
+      "has_current_location": "heritageGraph:place-patan",
+      "sensitivity": "public",
+      "license": "CC-BY-4.0",
+      "evidence_span": { "page_number": 1, "paragraph_span": [1, 2] }
     }
   ]
 }
 ```
 
----
-
-# Grounding: Entity Resolution (`02_resolved.json`)
-
-```json
-{
-  "id": "heritageGraph:struct-krishna-mandir",
-  "name": "Krishna Mandir",
-  "has_architectural_style": "Shikhara",
-  "has_current_location": "heritageGraph:place-patan-durbar-square",
-  "resolution": {
-    "uri": "http://www.wikidata.org/entity/Q108882341",
-    "status": "linked",
-    "source": "wikidata",
-    "match_type": "exact",
-    "confidence": 0.95
-  }
-}
-```
-
-* For local entities without external match (e.g. *Manimandap Pati*), mints sovereign local URI:
-  `https://cair-nepal.org/heritagegraph/structure/manimandap-pati` (`status: "local"`).
-* Unresolved ambiguous entities stage candidates into `02_review_queue.json`.
+*The Devanagari label is kept verbatim beside the romanisation. Evidence, sensitivity and licence travel with the entity from the start.*
 
 ---
 
-# Triplified Graph Output (`03_graph.ttl`)
+# Container → Graph (`tests/fixtures/golden_expected.ttl`)
 
 ```turtle
-@prefix heritageGraph: <https://cair-nepal.org/heritagegraph/> .
-@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
-@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
-@prefix wikidata: <http://www.wikidata.org/entity/> .
+heritageGraph:place-patan a crm:E53_Place ;
+    rdfs:label "Patan" ;
+    dcterms:identifier "https://w3id.org/heritagegraph/place-patan"^^xsd:anyURI .
 
 heritageGraph:struct-krishna-mandir a heritageGraph:ArchitecturalStructure ;
-    rdfs:label "Krishna Mandir" ;
-    heritageGraph:hasArchitecturalStyle <https://cair-nepal.org/heritagegraph/ArchitecturalStyle#Shikhara> ;
-    heritageGraph:hasCurrentLocation heritageGraph:place-patan-durbar-square ;
-    rdfs:comment "Iconic multi-tiered stone temple dedicated to Krishna in Patan Durbar Square." ;
-    skos:exactMatch wikidata:Q108882341 .
-
-heritageGraph:struct-sundari-chowk a heritageGraph:ArchitecturalStructure ;
-    rdfs:label "Sundari Chowk" ;
-    heritageGraph:hasCurrentLocation heritageGraph:place-patan-durbar-square .
+    rdfs:label "कृष्ण मन्दिर (Krishna Mandir)" ;
+    dcterms:identifier "https://w3id.org/heritagegraph/struct-krishna-mandir"^^xsd:anyURI ;
+    crm:P3_has_note "Stone temple in Patan Durbar Square" ;
+    crm:P55_has_current_location heritageGraph:place-patan ;
+    heritageGraph:existenceStatus <https://w3id.org/heritagegraph/ExistenceStatus#Extant> .
 ```
 
-*Note: Sovereign HeritageGraph URI is preserved as the subject; external Wikidata URI is linked via `skos:exactMatch`.*
+* **CIDOC-CRM properties** where the schema aligns them (`P55`, `P3`, `E53`); native classes elsewhere.
+* Enum values become **IRIs** under `…/ExistenceStatus#`, not strings.
+* This is the *golden* output: `test_golden_fixture_isomorphism.py` fails on any drift.
 
 ---
 
-# Quality Gate: Conformance & Coverage
+# What each stage does with this input
 
-From `runs/2026-10-25_idjmss-patan/04_shacl_report.json`:
+| Stage | Behaviour | Mechanism |
+|---|---|---|
+| 1 validation | passes: required fields present, `Extant` is a valid enum value | `validate_extraction.py` |
+| 2 resolve | an entity matching nothing becomes `local` or `ambiguous` and enters `02_review_queue.json`; no external claim is made without a match | homonym guard |
+| 4 validate | non-vacuous: both subjects fall under a shape | coverage check |
+| 5 diff | against a snapshot (`tests/fixtures/mirror_snapshot.nt`): an existing IRI is `existing_references`; same label with a new IRI is `suspected_duplicates` | `compute_diff` |
+| 6 bundle | `public` tier, `CC-BY-4.0`, one evidence span | `evidence.resolve` |
 
-```json
-{
-  "conforms": true,
-  "vacuous": false,
-  "shape_coverage": {
-    "matched": {
-      "ArchitecturalStructure": 8,
-      "Place": 3,
-      "Person": 2
-    },
-    "total_shapes_evaluated": 15
-  },
-  "metrics": {
-    "total_triples": 54,
-    "violations_count": 0
-  }
-}
-```
+**Counter-example from ADR-0007.** The KG holds `heritageGraph:struct-nyatapola`; the agent wrote `heritageGraph:struct-tmp-1`. Before ADR-0007 the graph gained a second HeritageGraph IRI joined by `skos:exactMatch`. Now Stage 2 reuses the KG IRI as the subject and keeps `struct-tmp-1` as `resolution.original_id`.
 
-*Verified*: Non-vacuous pass; all structures conform to `HeritageGraph.shacl.ttl` constraints.
+<!--
+DEVELOPER NOTE
+An earlier version of this deck showed a "Patan Durbar Square survey" run with 54 triples and a
+Wikidata Q-id. That run directory is not in the repository (runs/ holds only test runs), and the output
+shape it showed (rdfs:comment, skos:exactMatch on the subject) does not match current mapper output.
+It was removed rather than kept as unverifiable. For a real-document walkthrough, commit a fixture
+(not runs/) and cite its files here. The table above states behaviour from code and tests; it was not
+produced by a fresh end-to-end execution on this fixture.
+-->
 
 ---
 
 <!-- _class: lead-slide -->
 
 # Part VI
-## Quality Assurance & Test Verification
+## Evaluation Design
 
 ---
 
-# Comprehensive Automated Test Suite
+# [ACADEMIC] Status of the evaluation
 
-* **Test Framework**: `pytest`
-* **Test Suite Metrics**: **84 tests passing across 16 test modules** (100% green).
+| Component | Status |
+|---|---|
+| Research questions, hypotheses, protocols | written: `evals/evals_plan.md` |
+| Harness: gold format, alignment, scoring, splits, stats, runner, pooling | **implemented**: `eval/`, many `test_eval_*.py` modules |
+| Baselines B0, B1 | implemented: `eval/baseline_b0.py`, `eval/baseline_b1.py` |
+| Ablation switches | implemented: `eval/conditions.py`, `skills/common/eval_condition.py` |
+| **Expert-annotated benchmark** | **not yet built** (only `eval/fixtures/tiny_benchmark` and `identity_benchmark`, for harness tests) |
+| **Results** | **none. This deck makes no performance claim.** |
 
-```
-tests/
-├── test_interactive_resolution.py   (4 tests)  # Terminal HITL curation & gazetteer persistence
-├── test_lookup_lux.py               (3 tests)  # Yale LUX API search & candidate normalization
-├── test_pipeline_run_e2e.py         (2 tests)  # End-to-end lifecycle & native heritagegraph run
-├── test_review_queue.py             (3 tests)  # Staging ambiguous items & candidate extraction
-├── test_run_workspace.py            (8 tests)  # Run directory lifecycle, hashes & manifest.json
-├── test_stage1_e2e.py               (5 tests)  # Raw ingestion to LinkML container extraction
-├── test_stage1_pdf.py               (4 tests)  # OCR line repair & PDF text extraction
-├── test_stage1_tabular.py           (6 tests)  # CSV/XLSX column routing & narrative splitting
-├── test_stage1_scanner.py           (5 tests)  # Living heritage regex & enum recognition
-├── test_stage3_container_mapping.py (8 tests)  # Deterministic triplification & prefix binding
-├── test_stage3_entity_links.py      (6 tests)  # Graded SKOS matches & sovereign URI assertions
-├── test_stage3_generate_mapping.py  (10 tests) # Schema mapping generation & freshness gates
-└── test_stage4_coverage.py          (3 tests)  # SHACL validation & vacuous pass prevention
-```
+Fixtures test the *harness*, not the system. Numbers produced from them are not findings.
 
 ---
 
-# Key Test Guarantees
+# [ACADEMIC] Research questions and hypotheses
 
-1. **Anti-Vacuity Guarantee** (`test_stage4_coverage.py`):
-   * Confirms that Stage 4 explicitly fails runs where zero target nodes match SHACL shapes, preventing false-positive passes.
-2. **Deterministic Freshness Gate** (`test_stage3_generate_mapping.py`):
-   * Tests compare committed mappings (`heritagegraph.yaml`, `heritagegraph.yarrrml.yaml`) against the schema. If an engineer updates `HeritageGraph.yaml` without regenerating mappings, CI immediately goes red.
-3. **Graded Relationship Integrity** (`test_stage3_entity_links.py`):
-   * Verifies that `exact`, `close`, `broad`, `narrow`, and `sameAs` produce the precise RDF predicates without corrupting subject identifiers.
-4. **Human Feedback Persistence** (`test_interactive_resolution.py`):
-   * Verifies that curator decisions in interactive mode persist into `curated-links.csv` and reload automatically on subsequent runs.
+**RQ1 (central).** With the same model, documents and ontology, does schema-constrained extraction followed by deterministic mapping, KG-grounded conservative resolution and validation gates yield contributions that are **more semantically correct with fewer identity errors** than an LLM writing RDF directly, *even when that LLM gets SHACL repair feedback*?
+
+| RQ | Question | Hypothesis |
+|---|---|---|
+| RQ1 | triple-level quality | **H1** Full > B1 on triple F1 |
+| RQ2 | extraction accuracy and failure modes | error taxonomy by source type, class, date form |
+| RQ3 | identity: false merges vs false splits | **H3** fewer false merges than LLM-direct; possibly more false splits, partly caught by the diff gate and queue |
+| RQ4 | validity vs correctness | **H2** at similar SHACL conformance, fewer unsupported triples and wrong class/property choices |
+| RQ5 | human effort (small study) | **H4** fewer edits and less time to correct Full than B1 |
+
+Provenance and reproducibility are reported as **verified system properties (E6)**, not hypotheses.
+
+---
+
+# [ACADEMIC] Conditions and controls
+
+| Condition | What it is | Isolates |
+|---|---|---|
+| **B0** | LLM writes Turtle directly from document + ontology | lower bound |
+| **B1** | B0 + up to *k* SHACL repair rounds, KG candidates via `--snapshot` | **strongest feasible baseline** |
+| **Full** | hg-skill batch mode, no human | the system |
+| **A-noKG** | Full with the KG mirror removed from Stage 2 | identity grounding |
+| **A-noFeedback** | Full with Stage 1 validation feedback disabled | the schema loop |
+
+**Controls the claim needs** (`evals_plan.md` §2)
+1. Correctness against an **independent expert gold standard**, never inferred from SHACL.
+2. Same model, documents, ontology version (2.0.0) and tuning budget for every condition; prompts **frozen on dev** before test.
+3. **URI-independent scoring**: system entities aligned to gold by *content* (`eval/align.py`).
+4. **Paired per-document statistics** with confidence intervals and repeats (`eval/stats.py`; bootstrap, default 10,000 resamples).
+5. **No leakage** of test facts into the snapshot, gazetteers or `curated-links.csv`.
+6. **Memorisation check**: a second model, or an obscure-entity stratum.
+
+---
+
+# [DEV] Harness map: `hg eval ...`
+
+```
+hg eval run --benchmark BENCH --out OUT [--split dev|validation|test] [--lock-test]
+            --conditions Full,B0,B1,A-noKG,A-noFeedback --reps 3
+            [--extractor SPEC] [--llm SPEC] [--snapshot snapshot.nt] [--seed 0]
+            [--s-minus-share 0.3] [--resamples 10000]
+hg eval reproduce ...        # eval/reproducibility.py
+```
+
+| Concern | Module |
+|---|---|
+| gold format and validation | `eval/gold.py`, `eval/GOLD_FORMAT.md` |
+| content-based entity alignment | `eval/align.py`, `eval/identity.py` |
+| triple, attribute, date, relation scoring | `eval/triples.py`, `eval/attr_date_rel.py`, `eval/score.py` |
+| splits and **test lock** | `eval/splits.py`: `--split test` is refused without `--lock-test` |
+| paired stats, tables T2 to T5 | `eval/stats.py`, `eval/tables.py` |
+| pooling export/import for annotation | `eval/pooling.py` |
+| threshold tuning on dev | `eval/tune_threshold.py` |
+| Stage-1 agent adapter | `--extractor`: `module:attr`, `file.py:attr`, `cmd:<template>`, or `predicted` |
+
+`systems/<cond>/rep<k>` is wiped before each run. `run.json` records `test_locked` and the LLM seed. Reference: `eval/RUNNER.md`.
+
+---
+
+# [ACADEMIC] Experiments E1 to E6
+
+| ID | RQ | Primary metric | Data needed |
+|---|---|---|---|
+| **E1** | RQ2 | entity F1 (type + label, relaxed match) | benchmark test split |
+| **E2** | RQ1, RQ4 | **triple F1 after entity alignment**; validity–correctness gap | gold reference graphs |
+| **E3** | RQ3 | **false-merge rate**; false splits, NIL F1, gate precision/recall | gold links + frozen snapshot (full, and with gold entities removed) |
+| **E4** | RQ1 | headline triple F1: Full, B0, B1, A-noKG, A-noFeedback | paired per-document difference, CI excluding 0 |
+| **E5** | RQ5 | edits and minutes to gold-quality output | 20 documents, 2 to 3 experts, counterbalanced |
+| **E6** | system property | Stage 2 to 6 identity across reruns and OS; Stage-1 run-to-run F1; traceability of sampled triples | dev + test runs |
+
+**Dataset decision** (`evals_plan.md` §5): no existing dataset suffices alone. Combine existing records with a **small newly annotated benchmark**, using a pooled-annotation protocol so baselines' extra triples are judged rather than assumed wrong.
+
+**If hg-skill shows no advantage** (§9.7): report the validity–correctness gap, error taxonomy and provenance properties as the contribution.
+
+---
+
+# [ACADEMIC] Threats to validity (plan §9)
+
+* **Weakest point**: the gold standard. Few annotators, niche domain. Agreement must be reported.
+* **Strongest criticism**: Full benefits from engineering effort B1 did not get. Mitigation: equal tuning budget; B1 gets the repair loop and KG candidates.
+* **Misleading results**: memorised famous monuments; snapshot leakage; SHACL conformance read as correctness; baseline extra triples counted wrong without pooling.
+* **Rule-prior confidence** is not calibrated. Do not report it as a probability.
+* **One ontology, one region**: generalisation is untested.
+* **Minimum evidence before submission** (§9.5): locked test set, paired CIs, ablations, a second model, an expert-reviewed error taxonomy.
 
 ---
 
 <!-- _class: lead-slide -->
 
 # Part VII
-## Current Implementation Status & Roadmap
+## Developer Guide
 
 ---
 
-# Implementation Status Matrix
+# [DEV] Set up and daily loop
 
-| Capability | Status | Implemented Component | Notes |
-|---|---|---|---|
-| **Multi-format Ingestion** | **Production** | `ingest_raw.py` (PDF, CSV, XLSX, JSON) | OCR de-hyphenation, header cleanup |
-| **Living Heritage Scanner**| **Production** | `recognize_heritage.py` | Guthis, Styles, Eras, Traditions |
-| **Container Validation**   | **Production** | `validate_extraction.py` | Schema-driven LinkML Container validation |
-| **Multi-Authority Lookup** | **Production** | Wikidata, Getty, Yale LUX | Public APIs with resilient HTTP fallback |
-| **Graded SKOS & Identity** | **Production** | `map_to_rdf.py`, `resolve_entities.py` | `exact`, `close`, `broad`, `narrow`, `sameAs` |
-| **Interactive HITL CLI**   | **Production** | `resolve_entities.py --interactive` | Curation loop + `curated-links.csv` |
-| **Provenance Tracking**    | **Production** | `skills/common/run_workspace.py` | SHA-256, git commit, `manifest.json` |
-| **Native RDF Mapping**     | **Production** | `map_to_rdf.py`, `generate_mapping.py` | Pure-Python RDFLib, compiled from YAML |
-| **YARRRML Export**         | **Production** | `generate_mapping.py --format yarrrml`| Full RML ecosystem interoperability |
-| **SHACL Quality Gate**     | **Production** | `skills/04_heritage-shacl-validate/` | pySHACL + per-shape coverage gate |
+```bash
+git clone https://github.com/CAIRNepal/hg-skill.git && cd hg-skill
+pip install -e ".[dev]"          # editable only; Python 3.10+, CI uses 3.11
+hg doctor [--no-network]         # python, packages, layout, cache, connectivity
+hg sync                          # ontology assets + latest KG snapshot (checksummed)
+
+# Stage 1 is an agent. Everything after is code:
+python skills/01_heritage-extract/scripts/ingest_raw.py monuments.csv   # → runs/<date>_<slug>/
+# ... agent writes 01_extracted.json, then:
+python skills/01_heritage-extract/scripts/validate_extraction.py --run-dir runs/<id>
+hg run runs/<id> [--interactive] [--mirror SNAPSHOT] [--force]   # 02 → 06
+hg diff runs/<id> --mirror SNAPSHOT [--no-fail]                  # Stage 05 alone
+hg bundle runs/<id> [--out DIR] [--public-only]                  # Stage 06 alone
+```
+
+* **Cache**: `--cache-dir`, else `$HG_CACHE_DIR`, else `~/.cache/heritagegraph`. A checksum mismatch is always an error.
+* **Contributors** use the installed skill (`npx skills add CAIRNepal/hg-skill`). Its `bootstrap.py` clones at the `VERSION` ref into `~/.heritagegraph/hg-skill` with a separate venv.
+* **Release**: `python scripts/release.py vX.Y.Z` builds a release commit with `VERSION` set, without moving your branch.
 
 ---
 
-# Technical Roadmap & Next Horizons
+# [DEV] Tests and CI
 
-1. **Epigraphic Sanskrit & Newar Script Recognition**:
-   * Extend Stage 1 to support Inscription Text analysis with *Ranjana*, *Prachalit*, and *Devanagari* transliteration normalization.
-2. **Automated Complex Disambiguation**:
-   * Implement vector-based semantic similarity on monument descriptions to rank candidate matches in `fetch_candidates()` prior to human curation.
-3. **Federated SPARQL Integration**:
-   * Direct SPARQL endpoint synchronization with CAIR-Nepal's triple store (`https://cair-nepal.org/sparql`).
-4. **Autonomous Ingestion Agent Teams**:
-   * Multi-agent execution for scraping living heritage records from online archives (e.g. DANAM, Heidelberg CATS) into standardized `hg-skill` runs.
+* **451 tests collected across 56 modules** (`pytest --collect-only` on this branch).
+* `contributions-ci.yml`: `hg doctor --no-network`, then quality gates and golden tests on `ubuntu-latest` and `windows-latest`, Python 3.11.
+* `validate-skills.yml`: skill frontmatter, `lint_skills.py`, `assert_listed_skills.py`. `release.yml`: tag-triggered.
+
+| If you change... | Expect to touch / see fail |
+|---|---|
+| `schemas/HeritageGraph.yaml` | `generate_mapping.py --check` fails until you regenerate mappings |
+| the mapper or mapping | `test_golden_fixture_isomorphism.py`, `test_competency_questions.py` |
+| Stage 2 matching | `test_resolution_identity.py`, `test_stage2_mirror_resolution.py`, `test_mirror_type_gate.py` |
+| a SKILL.md | `test_skill_frontmatter.py`, `test_lint_skills.py`, `test_assert_listed_skills.py` |
+| evidence or rights | `test_stage1_evidence_and_rights.py`, `test_evidence_rights.py`, `test_stage6_bundle.py` |
+| the eval harness | the `test_eval_*.py` modules |
+
+*Rule of thumb*: a behaviour worth an ADR sentence is worth a test that fails when it regresses.
+
+---
+
+# [DEV] Extension recipes
+
+**Add a heritage class**: edit `schemas/HeritageGraph.yaml` (or take an upstream release via `update_ontology.py`) → `generate_mapping.py` → if it is a new kind, extend the kind map in `src/hg/mirror.py::_is_compatible_type` → add a fixture and golden file.
+
+**Add an authority** (e.g. DANAM): a new `lookup_<name>.py` in Stage 2 returning the candidate shape that `lookup_lux.py` returns. Failures must populate `lookup_errors`, never raise or return empty silently. Decide the `match_type` in `resolve_entities.py`. Test with an HTTP stub (`test_lookup_lux.py` is the pattern).
+
+**Add a competency question**: a `.rq` file plus expected rows.
+
+**Add a rights tier**: `TIERS` in `skills/common/evidence.py`, the extraction schema enum, and `package_bundle.py`.
+
+**Add an eval condition**: `CONDITIONS` in `skills/common/eval_condition.py` and the wiring in `eval/runner.py`.
+
+**Conventions** (`AGENTS.md`, `GLOSSARY.md`, `docs/adr/`): use glossary terms; record decisions as ADRs; track work in GitHub Issues with the labels `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`.
+
+---
+
+# [DEV] Pitfalls we have already hit
+
+1. **Vacuous SHACL pass**: wrong prefixes → zero shapes evaluated → "conforms". Fixed by the coverage gate.
+2. **LLM-minted subject IRIs** duplicated KG entities (ADR-0007).
+3. **Label-only gazetteer links** merged homonyms (ADR-0007).
+4. **Namespace substring matched a "kind"** in the mirror type check. Compare the class name, not the IRI.
+5. **Stale downstream artifacts** after editing `01_extracted.json`.
+6. **Half-written files** after interrupted runs. Atomic writes everywhere.
+7. **Eval harness bugs that flattered the system**: sub-threshold alignment weights (`2f88dec`), rerun contamination (`22b7f3d`), an ablation that did not remove the KG (`8d6ba02`). Scoring honesty is a recurring review item.
+8. **Editable-install assumption**: a non-editable install breaks path discovery.
+9. **Windows**: CRLF warnings, and shell quoting in `cmd:` extractor templates (`0681cef`).
+
+<!--
+DEVELOPER NOTE
+Items 4 and 7 and 9 come from `git log`. Verify hashes with `git show <hash>` before quoting them elsewhere.
+-->
 
 ---
 
 <!-- _class: lead-slide -->
 
 # Part VIII
-## Conclusion & Strategic Vision
+## Limitations, Open Questions and Roadmap
 
 ---
 
-# Summary of Architectural Contributions
+# Limitations (stated plainly)
 
-* **Domain-Grounded AI**: Combines LLM semantic extraction with deterministic LinkML schemas, preventing hallucination while capturing intricate living heritage.
-* **Semantic Sovereignty**: Honors international LOD standards (Wikidata, Getty, LUX, CIDOC-CRM) while asserting sovereign, stable URIs for Nepal's heritage assets.
-* **Compounding Human Knowledge**: Every human curation decision in Stage 2 enriches `curated-links.csv`, making the pipeline smarter and faster on future datasets.
-* **Reproducible Heritage Engineering**: Cryptographic provenance manifests (`manifest.json`) and anti-vacuous SHACL gates ensure data contributed to HeritageGraph is verified, defensible, and preservation-grade.
+| Area | Limitation | Recorded in |
+|---|---|---|
+| Evaluation | no expert benchmark yet; no results | `evals/evals_plan.md` |
+| Stage 1 | non-deterministic; accuracy unmeasured | E1, E6 |
+| Ingest | scanned PDFs flagged but **not OCR'd** | Stage 00 |
+| Identity | **minting scheme for new entities is open**: label slugs collide for homonyms; `uri-policy.md` asks for ASCII/IAST slugs but `slugify` keeps Unicode | ADR-0007 |
+| Identity | graph subject for new entities is still the agent-written Container id | ADR-0007 |
+| Confidence | `rule-prior`, not calibrated | ADR-0007 |
+| Model | every structure emitted as `ArchitecturalStructure`; no type designator in Container | GLOSSARY.md |
+| Rights | bundle flags and filters; it does not enforce access | `contribution-format.md` |
+| Coverage | external authorities are thin for Newar heritage, so many entities will be `local` | by design: review queue |
+| Scope | one ontology, one region | threats to validity |
+
+---
+
+# Open design question: minting new identifiers (ADR-0007)
+
+Published IRIs **cannot change**, so this needs a project decision.
+
+| Option | Example | Pro | Con |
+|---|---|---|---|
+| (a) **Opaque, never-reused IDs** minted by Stage 2 | `structure/hg-01J…` | names change, IDs do not; no collisions | not human-readable; names live only in labels |
+| (b) **Place-disambiguated slugs** + collision check vs mirror | `structure/narayan-mandir-hadigaun` | readable | a renamed or moved place weakens stability |
+
+**ADR-0007 notes that (a) is the usual practice for cultural-heritage identifiers.** Until decided, `resolution.uri` is only a *proposal* and the Container id is the subject.
+
+---
+
+# Roadmap
+
+**Engineering**
+1. Decide and implement the minting scheme (ADR-0007 follow-up).
+2. Add a type-designator slot so subclasses (`Temple`, `Stupa`, `Chaitya`) are emitted.
+3. Work through `docs/proposals/ontology-changes.md`.
+
+**Research**
+4. Build the annotated benchmark and annotation protocol (`evals_plan.md` §5).
+5. Freeze prompts and thresholds on dev. Run the locked test split once per condition per repetition.
+6. Report E1 to E6 with paired CIs, an error taxonomy and the validity–correctness gap.
+
+**Ideas, not commitments**
+7. OCR for scanned PDFs; Ranjana, Prachalit and Devanagari transliteration for inscriptions.
+8. Rank review candidates by description similarity before human curation.
+9. Federation with CAIR-Nepal's triple store.
+
+*Items 1 to 6 come from repo documents. Items 7 to 9 are not documented in the repo as plans.*
+
+---
+
+# Summary
+
+* **One idea**: confine the LLM to schema-constrained extraction; make everything else deterministic, schema-derived and gated.
+* **Built and tested**: seven stages, a run/manifest model, identity ownership with homonym guards, two gates, evidence and rights in the bundle, competency questions, an evaluation harness with baselines and ablations.
+* **Not yet shown**: that this beats LLM-direct RDF with SHACL repair. The harness and protocol exist; the benchmark and results do not.
+* **Known limits**: minting scheme open, no OCR, uncalibrated confidence, single ontology.
 
 ---
 
 <!-- _class: lead-slide -->
 
-# Thank You!
+# Thank You
 
-### Questions & Discussion
+### Questions and Discussion
 
-**HeritageGraph Skills (`hg-skill`)**
-Centre for Artificial Intelligence Research Nepal (CAIR-Nepal)
+**HeritageGraph Skills (`hg-skill`)** · CAIR-Nepal
 *Repository: [github.com/CAIRNepal/hg-skill](https://github.com/CAIRNepal/hg-skill)*
-*Ontology Documentation: [cairnepal.github.io/heritagegraphontology](https://cairnepal.github.io/heritagegraphontology/)*
+*Ontology: [cairnepal.github.io/heritagegraphontology](https://cairnepal.github.io/heritagegraphontology/)*
+*Design records: `docs/adr/0001` to `0008` · Evaluation plan: `evals/evals_plan.md`*

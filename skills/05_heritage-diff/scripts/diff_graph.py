@@ -39,7 +39,7 @@ try:
 except ImportError:
     from lookup_mirror import OxigraphMirror, load_mirror  # type: ignore
 
-HG_BASE_URI = "https://cair-nepal.org/heritagegraph/"
+HG_BASE_URI = "https://w3id.org/heritagegraph/"
 
 
 def _load_run_graph(graph_path: Path) -> ox.Store:

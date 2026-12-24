@@ -24,7 +24,7 @@ Stage 2 supports two execution flows:
    python skills/02_heritage-entity-resolution/scripts/resolve_entities.py --run-dir runs/<run_id>
    ```
    - Matches against local gazetteers (`assets/gazetteers/` + `assets/gazetteers/curated-links.csv`).
-   - For unresolved entities, mints predictable local URIs (`https://cair-nepal.org/heritagegraph/<kind>/<slug>`) so downstream triplification and SHACL validation are never blocked.
+   - For unresolved entities, mints predictable local URIs (`https://w3id.org/heritagegraph/<kind>/<slug>`) so downstream triplification and SHACL validation are never blocked.
    - Aggregates external candidate matches (Wikidata, Getty, local gazetteers) and stages them into `02_review_queue.json`.
    - Records `needs_human_review: true` in `manifest.json`.
 
@@ -58,7 +58,7 @@ Stage 2 supports two execution flows:
    - Otherwise, serializes candidate rankings into `02_review_queue.json` for later inspection or review.
 4. **Deterministic Local Minting**:
    Any unlinked entity receives a predictable local URI:
-   `<base_uri>/<kind>/<slugified-label>` (default base: `https://cair-nepal.org/heritagegraph/`).
+   `<base_uri>/<kind>/<slugified-label>` (default base: `https://w3id.org/heritagegraph/`).
 5. **Output & Provenance**:
    Writes `02_resolved.json`, `02_review_queue.json`, and stamps stage metrics in `manifest.json`.
 

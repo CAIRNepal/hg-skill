@@ -6,7 +6,8 @@ This document records the official upstream repository and raw artifact URLs for
 - **Repository**: [CAIRNepal/heritagegraphontology](https://github.com/CAIRNepal/heritagegraphontology)
 - **Documentation**: [https://cairnepal.github.io/heritagegraphontology/](https://cairnepal.github.io/heritagegraphontology/)
 - **Default Branch**: `main`
-- **Current Version in Repository**: `1.0.1`
+- **Current Version in Repository**: `2.0.0`, fetched at upstream commit `8fe20d7c833686817e7f3dc1d3e249ba2ed99440` (2.0.0 is on `main` and not yet tagged; the latest tag is `v1.1.0`)
+- **Namespace**: `https://w3id.org/heritagegraph/` (`hg:` / `heritageGraph:`). Ontology IRI `https://w3id.org/heritagegraph/ontology`, version IRI `https://w3id.org/heritagegraph/ontology/2.0.0`. Releases up to 1.1.0 used `https://cair-nepal.org/heritagegraph/`.
 
 ---
 
@@ -15,6 +16,8 @@ This document records the official upstream repository and raw artifact URLs for
 | Artifact | Upstream Raw URL | Local Destination |
 |---|---|---|
 | **LinkML Schema YAML** | `https://raw.githubusercontent.com/CAIRNepal/heritagegraphontology/refs/heads/main/ontology/HeritageGraph.yaml` | `schemas/HeritageGraph.yaml` |
+| **LinkML Container root** (imports the schema above) | `https://raw.githubusercontent.com/CAIRNepal/heritagegraphontology/refs/heads/main/ontology/HeritageGraph-container.yaml` | `schemas/HeritageGraph-container.yaml` |
+| **JSON Schema** (generated from the Container) | `https://raw.githubusercontent.com/CAIRNepal/heritagegraphontology/refs/heads/main/ontology/HeritageGraph.schema.json` | `schemas/HeritageGraph.schema.json` and `skills/01_heritage-extract/assets/extraction.schema.json` |
 | **Ontology TTL** | `https://raw.githubusercontent.com/CAIRNepal/heritagegraphontology/refs/heads/main/ontology/HeritageGraph.ttl` | `schemas/HeritageGraph.ttl` |
 | **SHACL Shapes TTL** | `https://raw.githubusercontent.com/CAIRNepal/heritagegraphontology/refs/heads/main/ontology/HeritageGraph.shacl.ttl` | `schemas/HeritageGraph.shacl.ttl` & `skills/04_heritage-shacl-validate/assets/shapes/HeritageGraph.shacl.ttl` |
 
@@ -30,7 +33,9 @@ https://raw.githubusercontent.com/CAIRNepal/heritagegraphontology/<REF>/ontology
 ```
 Where:
 - `<REF>`: Branch name (e.g. `refs/heads/main`), release tag (e.g. `v1.0.1`), or commit SHA.
-- `<EXT>`: `yaml`, `ttl`, or `shacl.ttl`.
+- `<EXT>`: `yaml`, `ttl`, `shacl.ttl` or `schema.json`; the Container root is `HeritageGraph-container.yaml`.
+
+`python scripts/update_ontology.py --ref <REF>` fetches all five files and copies the shapes and the JSON Schema to the stage assets. Prefer a tag or a commit SHA over `main`, so the version is reproducible.
 
 ### Fetch Command Pattern
 

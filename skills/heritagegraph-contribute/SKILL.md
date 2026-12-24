@@ -51,8 +51,13 @@ Activate this skill when:
    - Verify `06_contribution_bundle/` contains complete provenance.
    - Submit bundle via pull request to the CAIR-Nepal contributions repository.
 
+## Curating with the HeritageGraph MCP Server (optional)
+
+If the `heritagegraph` MCP server is connected (tools named `hg_search`, `hg_describe`, `hg_ontology`, `hg_ask`, ...), use it to look up existing entities and ontology terms while extracting, resolving and reviewing duplicates. It is read-only over the live published graph and is not required by `hg run`. Never send `guthi-internal` or `restricted-sacred` source text to it, and call `hg_save_query` only when the user asks. Setup and rules: [curation-mcp.md](references/curation-mcp.md).
+
 ## Reference Guides
 
+- **Curation MCP**: [curation-mcp.md](references/curation-mcp.md) — Connecting to `https://heritagegraph.cair-nepal.org/mcp`, tools by stage, and data-handling rules.
 - **Setup & S3 Sync**: [setup-and-sync.md](references/setup-and-sync.md) — Anonymous S3 sync layout and offline modes.
 - **URI Minting Policy**: [uri-policy.md](references/uri-policy.md) — Transliteration, slug rules, and reuse-before-mint mandates.
 - **Contribution Format**: [contribution-format.md](references/contribution-format.md) — Bundle structure, PROV-O traces, and cultural sensitivity tiers.

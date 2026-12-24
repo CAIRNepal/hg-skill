@@ -19,7 +19,7 @@ Output: `graph.ttl`, typed with `heritageGraph:` classes and properties.
 ## Workflow
 
 1. **Ontology Mapping**:
-   Default: `assets/mappings/heritagegraph.yaml`, **generated** from `schemas/HeritageGraph.yaml` (each Container collection maps to its class, each slot to its `slot_uri`). After an ontology update (`python scripts/update_ontology.py --ref <ref>`), regenerate:
+   Default: `assets/mappings/heritagegraph.yaml`, **generated** from `schemas/HeritageGraph-container.yaml` (which imports `schemas/HeritageGraph.yaml`) (each Container collection maps to its class, each slot to its `slot_uri`). After an ontology update (`python scripts/update_ontology.py --ref <ref>`), regenerate:
    ```bash
    python scripts/generate_mapping.py          # add --check to detect a stale mapping
    python scripts/generate_mapping.py --format yarrrml # export W3C YARRRML mapping
@@ -31,7 +31,7 @@ Output: `graph.ttl`, typed with `heritageGraph:` classes and properties.
    Run the mapping script:
    ```bash
    python scripts/map_to_rdf.py resolved.json \
-     --base https://cair-nepal.org/heritagegraph/ \
+     --base https://w3id.org/heritagegraph/ \
      --out graph.ttl
    ```
    (`--mapping` defaults to `heritagegraph.yaml`.)

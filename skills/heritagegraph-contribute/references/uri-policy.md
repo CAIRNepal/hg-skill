@@ -14,7 +14,7 @@ Before creating any new URI, the pipeline and contributors MUST:
 
 ## Namespace Architecture
 
-- Canonical Base URI: `https://cair-nepal.org/heritagegraph/`
+- Canonical Base URI: `https://w3id.org/heritagegraph/`
 - Prefix: `heritageGraph:` or `hg:`
 
 ### URI Schema
@@ -22,7 +22,7 @@ Before creating any new URI, the pipeline and contributors MUST:
 When an entity is novel and must be locally minted:
 
 ```
-https://cair-nepal.org/heritagegraph/<kind>/<slug>
+https://w3id.org/heritagegraph/<kind>/<slug>
 ```
 
 Where `<kind>` is one of:

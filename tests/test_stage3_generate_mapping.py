@@ -10,14 +10,14 @@ from linkml_runtime.utils.schemaview import SchemaView
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 STAGE3_DIR = REPO_ROOT / "skills" / "03_heritage-rdf-mapper" / "scripts"
-SCHEMA = REPO_ROOT / "schemas" / "HeritageGraph.yaml"
+SCHEMA = REPO_ROOT / "schemas" / "HeritageGraph-container.yaml"  # imports HeritageGraph.yaml
 COMMITTED = REPO_ROOT / "skills" / "03_heritage-rdf-mapper" / "assets" / "mappings" / "heritagegraph.yaml"
 COMMITTED_YARRRML = REPO_ROOT / "skills" / "03_heritage-rdf-mapper" / "assets" / "mappings" / "heritagegraph.yarrrml.yaml"
 
 if str(STAGE3_DIR) not in sys.path:
     sys.path.insert(0, str(STAGE3_DIR))
 
-from generate_mapping import main as gen_main  # noqa: E402
+from generate_mapping import main as gen_main, schema_sha256  # noqa: E402
 
 
 def run_gen(*args):
@@ -96,14 +96,16 @@ def test_committed_yarrrml_mapping_is_fresh():
 def test_header_records_schema_version_and_checksum(mapping):
     assert mapping["generated_from"]["schema_version"] == SchemaView(str(SCHEMA)).schema.version
     # The recorded hash ignores line-ending differences between LF and CRLF checkouts.
-    normalised = SCHEMA.read_bytes().replace(b"\r\n", b"\n")
-    assert mapping["generated_from"]["sha256"] == hashlib.sha256(normalised).hexdigest()
+    assert mapping["generated_from"]["sha256"] == schema_sha256(SchemaView(str(SCHEMA)), SCHEMA)
 
 
 def test_stale_mapping_is_detected(generated, tmp_path):
-    changed = tmp_path / "HeritageGraph.yaml"
-    shutil.copy(SCHEMA, changed)
-    changed.write_text(changed.read_text(encoding="utf-8") + "\n# touched\n", encoding="utf-8")
+    # Touch the imported ontology, not the container: the mapping must notice a change to either.
+    shutil.copy(SCHEMA, tmp_path / SCHEMA.name)
+    shutil.copy(SCHEMA.parent / "HeritageGraph.yaml", tmp_path / "HeritageGraph.yaml")
+    changed = tmp_path / SCHEMA.name
+    imported = tmp_path / "HeritageGraph.yaml"
+    imported.write_text(imported.read_text(encoding="utf-8") + "\n# touched\n", encoding="utf-8")
     assert run_gen("--schema", changed, "--out", generated, "--check") == 1
 
 

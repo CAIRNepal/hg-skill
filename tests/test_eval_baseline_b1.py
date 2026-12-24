@@ -12,14 +12,14 @@ from hg.cli import main  # noqa: E402
 from hg.mirror import OxigraphMirror  # noqa: E402
 
 FIXTURE = REPO_ROOT / "eval" / "fixtures" / "tiny_benchmark"
-PFX = ("@prefix heritageGraph: <https://cair-nepal.org/heritagegraph/> .\n"
+PFX = ("@prefix heritageGraph: <https://w3id.org/heritagegraph/> .\n"
        "@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .\n")
 GOOD = PFX + ('heritageGraph:place-patan a heritageGraph:Place ; rdfs:label "Patan" .\n'
               'heritageGraph:struct-km a heritageGraph:ArchitecturalStructure ; rdfs:label "Krishna Mandir" ;\n'
               '    heritageGraph:hasCurrentLocation heritageGraph:place-patan .\n')
 BAD = PFX + "heritageGraph:struct-km a heritageGraph:ArchitecturalStructure .\n"   # no label
 BROKEN = PFX + "heritageGraph:x a ;;; .\n"
-NT = ('<https://cair-nepal.org/heritagegraph/place-patan-mirror> '
+NT = ('<https://w3id.org/heritagegraph/place-patan-mirror> '
       '<http://www.w3.org/2000/01/rdf-schema#label> "Patan" .\n')
 DOC = "Krishna Mandir is a stone temple in Patan Durbar Square, Patan."
 

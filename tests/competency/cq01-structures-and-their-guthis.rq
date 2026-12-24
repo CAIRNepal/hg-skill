@@ -1,0 +1,8 @@
+# CQ: Which Guthi manages which structure?
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX crm: <http://www.cidoc-crm.org/cidoc-crm/>
+PREFIX hg: <https://w3id.org/heritagegraph/>
+SELECT ?structure ?guthi WHERE {
+  ?s hg:managedByGuthi ?g ; a hg:ArchitecturalStructure ; rdfs:label ?structure .
+  ?g rdfs:label ?guthi .
+}

@@ -19,7 +19,7 @@ for d in (STAGE3_DIR, COMMON_DIR):
 
 from map_to_rdf import main as map_main  # noqa: E402
 
-HG = Namespace("https://cair-nepal.org/heritagegraph/")
+HG = Namespace("https://w3id.org/heritagegraph/")
 
 CONTAINER = {
     "id": "heritageGraph:batch-golden-01",

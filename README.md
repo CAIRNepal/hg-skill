@@ -151,11 +151,17 @@ flowchart LR
 | `hg sync [--offline] [--ontology-only \| --snapshots-only]` | Downloads the ontology, SHACL shapes and the latest KG snapshot from the CAIR-Nepal open-data bucket (anonymous access), verifying checksums. A checksum mismatch is always an error. |
 | `hg run <input-or-run-dir> [--interactive] [--mirror SNAPSHOT] [--force]` | Runs the pipeline stages on that run directory, then the diff gate (if a mirror is available) and the bundle. `--force` re-initialises an existing run and archives its previous manifest. |
 | `hg diff <graph-or-run-dir> --mirror SNAPSHOT [--no-fail]` | Stage 05 on its own. Exits non-zero when suspected duplicates are found. |
-| `hg bundle <run-dir> [--out DIR]` | Stage 06 on its own. |
+| `hg bundle <run-dir> [--out DIR] [--public-only]` | Stage 06 on its own. Warns when entities come from restricted source material; `--public-only` leaves them (and links to them) out of the graph. |
 
 Run `hg <command> --help` for every option.
 
 **Cache location.** `sync`, `run` and `doctor` all use the same folder: `--cache-dir`, else `$HG_CACHE_DIR`, else `~/.cache/heritagegraph`. Unless you pass `--mirror`, `hg run` uses the snapshot named in the verified `snapshots/latest-manifest.json`, and refuses a snapshot whose checksum does not match.
+
+---
+
+## HeritageGraph MCP server (curation)
+
+CAIR-Nepal runs a public, read-only MCP server over the live knowledge graph at `https://heritagegraph.cair-nepal.org/mcp`. This repository's [`.mcp.json`](.mcp.json) registers it for Claude Code. Agents use it to search entities, inspect them and browse the ontology while curating. `hg run` does not depend on it. See [curation-mcp.md](skills/heritagegraph-contribute/references/curation-mcp.md).
 
 ---
 
@@ -239,7 +245,9 @@ The ingestion step tags candidate mentions aligned with the enums in `schemas/He
 
 | Artifact | Location |
 |---|---|
-| LinkML source schema (v1.0.1) | [`schemas/HeritageGraph.yaml`](schemas/HeritageGraph.yaml) |
+| LinkML source schema (v2.0.0) | [`schemas/HeritageGraph.yaml`](schemas/HeritageGraph.yaml) |
+| LinkML `Container` root (imports the schema) | [`schemas/HeritageGraph-container.yaml`](schemas/HeritageGraph-container.yaml) |
+| JSON Schema used by Stage 1 | [`schemas/HeritageGraph.schema.json`](schemas/HeritageGraph.schema.json) |
 | Ontology (Turtle) | [`schemas/HeritageGraph.ttl`](schemas/HeritageGraph.ttl) |
 | SHACL quality shapes | [`schemas/HeritageGraph.shacl.ttl`](schemas/HeritageGraph.shacl.ttl) |
 | Upstream URLs and versions | [`schemas/SOURCES.md`](schemas/SOURCES.md) |
@@ -249,8 +257,10 @@ To fetch a different release, branch or commit of the ontology artifacts:
 
 ```bash
 python scripts/update_ontology.py                  # latest from main
-python scripts/update_ontology.py --ref v1.0.1     # a tag, branch or commit
+python scripts/update_ontology.py --ref v1.1.0     # a tag, branch or commit
 ```
+
+**Namespace.** Since ontology 2.0.0 every HeritageGraph IRI is under `https://w3id.org/heritagegraph/` (it was `https://cair-nepal.org/heritagegraph/` up to 1.1.0). Local names are unchanged. A snapshot published under the old namespace is still usable: the KG mirror rewrites the old prefix to the new one while loading it ([ADR-0008](docs/adr/0008-w3id-namespace-and-ontology-2.0.0.md)).
 
 The Stage 3 mapping is generated from the schema. After changing the schema, regenerate it and let CI check for drift:
 

@@ -15,10 +15,17 @@ ROOT = Path(__file__).resolve().parent.parent
 SCHEMAS = ROOT / "schemas"
 SHAPES_DIR = ROOT / "skills/04_heritage-shacl-validate/assets/shapes"
 
+EXTRACTION_SCHEMA = ROOT / "skills/01_heritage-extract/assets/extraction.schema.json"
+
+# HeritageGraph-container.yaml holds the LinkML tree_root (Container) from ontology 1.1.0 on;
+# generate_mapping.py reads it and it imports HeritageGraph.yaml. HeritageGraph.schema.json is the
+# JSON Schema generated from it and is what Stage 1 validates against.
 FILES = [
     "HeritageGraph.yaml",
+    "HeritageGraph-container.yaml",
     "HeritageGraph.ttl",
     "HeritageGraph.shacl.ttl",
+    "HeritageGraph.schema.json",
 ]
 
 
@@ -39,6 +46,10 @@ def fetch_file(base_url: str, filename: str, dest_path: Path):
 
 
 def main():
+    # Windows consoles default to cp1252, which cannot print the check marks below.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(errors="replace")
     parser = argparse.ArgumentParser(description="Update HeritageGraph ontology artifacts.")
     parser.add_argument("--ref", default="main", help="Git branch, release tag, or commit SHA (default: main)")
     args = parser.parse_args()
@@ -59,6 +70,10 @@ def main():
         shacl_dest = SHAPES_DIR / "HeritageGraph.shacl.ttl"
         shutil.copy2(shacl_src, shacl_dest)
         print(f"  ✓ Synchronized shapes to {shacl_dest.relative_to(ROOT)}")
+
+        # Stage 1 validates the extraction against the upstream JSON Schema.
+        shutil.copy2(SCHEMAS / "HeritageGraph.schema.json", EXTRACTION_SCHEMA)
+        print(f"  ✓ Synchronized JSON Schema to {EXTRACTION_SCHEMA.relative_to(ROOT)}")
         print(f"\nSuccessfully updated all artifacts to ref '{args.ref}'.")
         return 0
     except Exception:

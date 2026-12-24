@@ -71,7 +71,7 @@ def test_shacl_validate_run_dir(temp_run_workspace):
     # Seed a minimal valid RDF graph in 03_graph.ttl
     graph_ttl = """@prefix crm: <http://www.cidoc-crm.org/cidoc-crm/> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
-@prefix hg: <https://cair-nepal.org/heritagegraph/> .
+@prefix hg: <https://w3id.org/heritagegraph/> .
 
 hg:struct-01 a crm:E22_Human_Made_Object ;
     rdfs:label "Test Temple" .

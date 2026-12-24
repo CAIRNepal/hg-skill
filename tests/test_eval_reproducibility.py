@@ -12,7 +12,7 @@ for d in (REPO_ROOT, REPO_ROOT / "src", REPO_ROOT / "skills" / "common"):
 
 from eval import reproducibility as repro
 
-HG = "https://cair-nepal.org/heritagegraph/"
+HG = "https://w3id.org/heritagegraph/"
 
 
 def _container(*names):

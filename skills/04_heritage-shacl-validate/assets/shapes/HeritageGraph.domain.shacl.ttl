@@ -16,14 +16,14 @@
 @prefix crminf:        <http://www.cidoc-crm.org/extensions/crminf/> .
 @prefix prov:          <http://www.w3.org/ns/prov#> .
 @prefix geo:           <http://www.opengis.net/ont/geosparql#> .
-@prefix heritageGraph: <https://cair-nepal.org/heritagegraph/> .
-@prefix hgdomain:      <https://cair-nepal.org/heritagegraph/shapes/domain/> .
+@prefix heritageGraph: <https://w3id.org/heritagegraph/> .
+@prefix hgdomain:      <https://w3id.org/heritagegraph/shapes/domain/> .
 
 hgdomain:
     sh:declare [
         sh:prefix "crm" ; sh:namespace "http://www.cidoc-crm.org/cidoc-crm/"^^xsd:anyURI ] , [
         sh:prefix "geo" ; sh:namespace "http://www.opengis.net/ont/geosparql#"^^xsd:anyURI ] , [
-        sh:prefix "heritageGraph" ; sh:namespace "https://cair-nepal.org/heritagegraph/"^^xsd:anyURI ] , [
+        sh:prefix "heritageGraph" ; sh:namespace "https://w3id.org/heritagegraph/"^^xsd:anyURI ] , [
         sh:prefix "xsd" ; sh:namespace "http://www.w3.org/2001/XMLSchema#"^^xsd:anyURI ] .
 
 # 1. A time-span's earliest bound is not after its latest bound (CIDOC-CRM P82a <= P82b).
@@ -58,14 +58,14 @@ hgdomain:ProductionBeforeDestructionShape
 #    Warning, not Violation: an object held in a museum abroad legitimately sits elsewhere.
 hgdomain:HimalayanCoordinatesShape
     a sh:NodeShape ;
-    sh:targetSubjectsOf geo:asWKT ;
+    sh:targetSubjectsOf crm:P168_place_is_defined_by ;
     sh:severity sh:Warning ;   # a SPARQL constraint takes its severity from the shape
     sh:sparql [
         sh:message "Point {?value} lies outside the Himalayan region; check that WKT is POINT(lon lat)." ;
         sh:prefixes hgdomain: ;
         sh:select """
             SELECT $this ?value WHERE {
-                $this geo:asWKT ?value .
+                $this crm:P168_place_is_defined_by ?value .
                 FILTER (REGEX(STR(?value), "^\\\\s*POINT\\\\s*\\\\(", "i"))
                 BIND (xsd:decimal(REPLACE(STR(?value), "^\\\\s*POINT\\\\s*\\\\(\\\\s*(-?[0-9.]+)\\\\s+(-?[0-9.]+).*$", "$1", "i")) AS ?lon)
                 BIND (xsd:decimal(REPLACE(STR(?value), "^\\\\s*POINT\\\\s*\\\\(\\\\s*(-?[0-9.]+)\\\\s+(-?[0-9.]+).*$", "$2", "i")) AS ?lat)

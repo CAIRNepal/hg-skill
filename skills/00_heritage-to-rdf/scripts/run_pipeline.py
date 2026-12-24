@@ -70,7 +70,7 @@ def run_pipeline(
     input_path: Optional[Union[str, Path]] = None,
     run_dir: Optional[Union[str, Path]] = None,
     ontology: str = "heritagegraph",
-    base_uri: str = "https://cair-nepal.org/heritagegraph/",
+    base_uri: str = "https://w3id.org/heritagegraph/",
     shapes: Optional[Union[str, Path]] = None,
     interactive: bool = False,
     force: bool = False,
@@ -227,7 +227,7 @@ def main():
     ap.add_argument("--run-dir", default=None, help="Pipeline run directory")
     ap.add_argument("--ontology", default="heritagegraph",
                     help="Target ontology mapping (default: heritagegraph; alternate: cidoc-crm)")
-    ap.add_argument("--base", default="https://cair-nepal.org/heritagegraph/", help="Base URI for local minting")
+    ap.add_argument("--base", default="https://w3id.org/heritagegraph/", help="Base URI for local minting")
     ap.add_argument("--shapes", default=None, help="Path to SHACL shapes file")
     ap.add_argument("--interactive", "-i", action="store_true", help="Launch interactive human review in Stage 2")
     ap.add_argument("--force", action="store_true",

@@ -22,7 +22,7 @@ from resolve_entities import (  # noqa: E402
 )
 from hg.mirror import OxigraphMirror  # noqa: E402
 
-BASE = "https://cair-nepal.org/heritagegraph/"
+BASE = "https://w3id.org/heritagegraph/"
 HG = Namespace(BASE)
 MAPPING = REPO_ROOT / "skills" / "03_heritage-rdf-mapper" / "assets" / "mappings" / "heritagegraph.yaml"
 

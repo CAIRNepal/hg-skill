@@ -6,7 +6,7 @@ Ubiquitous language for the **HeritageGraph** platform and the cultural heritage
 
 ### HeritageGraph
 The CAIR-Nepal open knowledge platform for digitizing, modeling, and preserving cultural heritage data across Nepal and the Himalayan region. Data contributed to HeritageGraph is serialized as validated RDF Turtle (`.ttl`).
-- **Namespace**: `heritageGraph:` `<https://cair-nepal.org/heritagegraph/>`
+- **Namespace**: `heritageGraph:` `<https://w3id.org/heritagegraph/>`
 - **Documentation**: [heritagegraphontology](https://cairnepal.github.io/heritagegraphontology/)
 - **LinkML Source Schema**: [schemas/HeritageGraph.yaml](schemas/HeritageGraph.yaml)
 - **Core Ontology TTL**: [schemas/HeritageGraph.ttl](schemas/HeritageGraph.ttl)
@@ -33,14 +33,14 @@ An artisan, sculptor, guild, royal patron, donor, or historical entity responsib
 
 ### Place
 A geographical or administrative location (e.g., Patan, Bhaktapur, Kathmandu, specific tole, ward, or complex).
-- **HeritageGraph Class**: `Place`, whose `class_uri` is `crm:E53_Place`. Coordinates use `geo:asWKT` as `POINT(lon lat)`.
+- **HeritageGraph Class**: `Place`, whose `class_uri` is `crm:E53_Place`. Coordinates use `crm:P168_place_is_defined_by` (a GeoSPARQL WKT literal, since ontology 1.1.0; `geo:asWKT` is not valid on a place) as `POINT(lon lat)`.
 
 ### Assertion & Provenance
 A structured proposition capturing historical, archaeological, or scholarly consensus alongside its verbatim documentary evidence.
 - **Ontology Predicates**: `crminf:J4_that`, `prov:wasDerivedFrom`, `prov:wasAttributedTo`
 
 ### Local Minting
-Proposing a fallback URI under the project base (`https://cair-nepal.org/heritagegraph/<kind>/<slug>`) when an entity matches nothing in the KG mirror or gazetteers. The proposal is recorded in `resolution.uri` and the Review Queue. The graph subject is still the Container id until the minting scheme is settled (see ADR-0007).
+Proposing a fallback URI under the project base (`https://w3id.org/heritagegraph/<kind>/<slug>`) when an entity matches nothing in the KG mirror or gazetteers. The proposal is recorded in `resolution.uri` and the Review Queue. The graph subject is still the Container id until the minting scheme is settled (see ADR-0007).
 
 ### Reuse Before Mint
 When Stage 2 links an entity to an IRI that already exists in HeritageGraph (a KG mirror hit, or a curator's choice), that IRI replaces the Container id and every reference to it. The old id is kept in `resolution.original_id`. Links to external authorities (Wikidata, Getty, LUX) never replace the id; they become `skos:*Match` triples. See ADR-0007.

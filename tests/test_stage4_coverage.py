@@ -8,7 +8,7 @@ STAGE3_DIR = REPO_ROOT / "skills" / "03_heritage-rdf-mapper" / "scripts"
 STAGE4_DIR = REPO_ROOT / "skills" / "04_heritage-shacl-validate" / "scripts"
 COMMON_DIR = REPO_ROOT / "skills" / "common"
 MAPPING = REPO_ROOT / "skills" / "03_heritage-rdf-mapper" / "assets" / "mappings" / "heritagegraph.yaml"
-BASE = "https://cair-nepal.org/heritagegraph/"
+BASE = "https://w3id.org/heritagegraph/"
 
 for d in (STAGE3_DIR, STAGE4_DIR, COMMON_DIR):
     if str(d) not in sys.path:

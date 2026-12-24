@@ -1,0 +1,9 @@
+# CQ: In which ritual does each structure take part, and which Guthi manages that ritual?
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX crm: <http://www.cidoc-crm.org/cidoc-crm/>
+PREFIX hg: <https://w3id.org/heritagegraph/>
+SELECT ?structure ?ritual ?guthi WHERE {
+  ?s hg:participatesInRitual ?r ; rdfs:label ?structure .
+  ?r rdfs:label ?ritual ; hg:managedByGuthi ?g .
+  ?g rdfs:label ?guthi .
+}

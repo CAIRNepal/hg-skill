@@ -14,7 +14,7 @@ from hg.cli import main  # noqa: E402
 
 BENCH = REPO_ROOT / "eval" / "fixtures" / "identity_benchmark"
 SNAPSHOT = BENCH / "snapshot.nt"
-HG = "https://cair-nepal.org/heritagegraph/"
+HG = "https://w3id.org/heritagegraph/"
 SEED_REMOVES_PASHUPATINATH = 5
 SEED_REMOVES_NYATAPOLA = 0
 

@@ -416,10 +416,12 @@ class RunWorkspace:
         for idx in range(1, 7):
             p = self.artifact_path(idx)
             if idx == 1:
-                sidecar = self.run_dir / EXTRACTION_PROVENANCE_FILE
-                if sidecar.exists():
-                    dest.mkdir(parents=True, exist_ok=True)
-                    os.replace(sidecar, dest / sidecar.name)
+                # Stage 1 sidecars describe the old extraction; they are meaningless for a new source.
+                for name in (EXTRACTION_PROVENANCE_FILE, "01_evidence.json"):
+                    sidecar = self.run_dir / name
+                    if sidecar.exists():
+                        dest.mkdir(parents=True, exist_ok=True)
+                        os.replace(sidecar, dest / sidecar.name)
             if p.exists():
                 dest.mkdir(parents=True, exist_ok=True)
                 os.replace(p, dest / p.name)

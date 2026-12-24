@@ -15,7 +15,7 @@ TINY = REPO_ROOT / "eval" / "fixtures" / "tiny_benchmark"
 IDENT = REPO_ROOT / "eval" / "fixtures" / "identity_benchmark"
 
 STUB = """
-PFX = ("@prefix heritageGraph: <https://cair-nepal.org/heritagegraph/> ."
+PFX = ("@prefix heritageGraph: <https://w3id.org/heritagegraph/> ."
        " @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .")
 NL = chr(10)
 GOOD = (PFX.replace(" @prefix", NL + "@prefix") + NL
@@ -111,7 +111,7 @@ def test_snapshot_reaches_stage2_for_full_but_not_for_a_nokg(tmp_path):
                "--benchmark", str(IDENT), "--conditions", "Full,A-noKG", "--reps", "1",
                "--snapshot", str(IDENT / "snapshot.nt")])
     assert rc == 0
-    kg = "https://cair-nepal.org/heritagegraph/struct-nyatapola"
+    kg = "https://w3id.org/heritagegraph/struct-nyatapola"
     full = (out / "systems" / "Full" / "rep1" / "doc-101" / "02_resolved.json").read_text(encoding="utf-8")
     nokg = (out / "systems" / "A-noKG" / "rep1" / "doc-101" / "02_resolved.json").read_text(encoding="utf-8")
     assert kg in full          # Full links the entity to the KG URI

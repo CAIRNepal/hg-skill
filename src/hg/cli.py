@@ -95,6 +95,8 @@ def cmd_bundle(args: argparse.Namespace) -> int:
         argv.extend(["--out", args.out])
     if args.run_id:
         argv.extend(["--run-id", args.run_id])
+    if getattr(args, "public_only", False):
+        argv.append("--public-only")
 
     return bundle_main(argv)
 
@@ -312,7 +314,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--mirror", default=None, help="Path to local KG mirror snapshot (.nt/.ttl)")
     p_run.add_argument("--cache-dir", default=None, help="Cache directory holding snapshot")
     p_run.add_argument("--ontology", default="heritagegraph", help="Ontology mapping (default: heritagegraph)")
-    p_run.add_argument("--base", default="https://cair-nepal.org/heritagegraph/", help="Base URI for local minting")
+    p_run.add_argument("--base", default="https://w3id.org/heritagegraph/", help="Base URI for local minting")
     p_run.add_argument("--shapes", default=None, help="Path to SHACL shapes file")
     p_run.add_argument("--interactive", "-i", action="store_true", help="Enable HITL interactive review in Stage 2")
     p_run.add_argument("--force", action="store_true",
@@ -333,6 +335,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_bundle.add_argument("run_dir", nargs="?", default=None, help="Pipeline run directory")
     p_bundle.add_argument("--out", default=None, help="Output contribution bundle directory")
     p_bundle.add_argument("--run-id", default=None, help="Override contribution run ID")
+    p_bundle.add_argument("--public-only", action="store_true",
+                          help="Leave out triples about entities from restricted source material")
     p_bundle.set_defaults(func=cmd_bundle)
 
     # hg eval
