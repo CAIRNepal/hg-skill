@@ -34,8 +34,8 @@ def test_all_three_families_reported_per_document(metrics):
 def test_attribute_accuracy_micro(metrics):
     a = metrics["attribute"]["micro"]
     # gold attributes on aligned entities: 3 (doc-001) + 2 (doc-002) + 3 (doc-003); only the partial name is wrong
-    assert (a["correct"], a["total"]) == (7, 8)
-    assert a["accuracy"] == approx(7 / 8)
+    assert (a["correct"], a["total"]) == (6, 8)  # ontology 2.0.0: doc-003's predicted structure carries no existence_status (an Extant structure must have a current location, and this fixture uses the wrong slot on purpose)
+    assert a["accuracy"] == approx(6 / 8)
 
 
 def test_attribute_accuracy_per_document(metrics):

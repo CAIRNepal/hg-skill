@@ -24,7 +24,8 @@
           1
         ]
       },
-      "existence_status": "Extant"
+      "existence_status": "Extant",
+      "has_current_location": "heritageGraph:pred-bhaktapur"
     }
   ]
 }

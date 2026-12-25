@@ -52,21 +52,21 @@ def prf_tuple(m):
 
 def test_triple_prf_with_and_without_type_triples(metrics):
     t = metrics["triples"]
-    assert prf_tuple(t["with_types"]["micro"]) == (14, 10, 10)
-    assert t["with_types"]["micro"]["precision"] == approx(14 / 24)
-    assert t["with_types"]["micro"]["recall"] == approx(14 / 24)
-    assert prf_tuple(t["without_types"]["micro"]) == (8, 7, 8)
+    assert prf_tuple(t["with_types"]["micro"]) == (13, 10, 11)
+    assert t["with_types"]["micro"]["precision"] == approx(13 / 23)
+    assert t["with_types"]["micro"]["recall"] == approx(13 / 24)
+    assert prf_tuple(t["without_types"]["micro"]) == (7, 7, 9)
     docs = metrics["documents"]
     assert prf_tuple(docs["doc-001"]["triples"]["with_types"]) == (5, 7, 5)
     assert prf_tuple(docs["doc-002"]["triples"]["with_types"]) == (4, 0, 4)
     assert prf_tuple(docs["doc-002"]["triples"]["without_types"]) == (2, 0, 3)
-    assert prf_tuple(docs["doc-003"]["triples"]["with_types"]) == (5, 3, 1)      # different URIs; location dropped
+    assert prf_tuple(docs["doc-003"]["triples"]["with_types"]) == (4, 3, 2)      # different URIs; location and status dropped
 
 
 def test_conditional_on_alignment_keeps_the_aligned_subject_number(metrics):
     t = metrics["triples"]
-    assert prf_tuple(t["with_types"]["conditional_on_alignment"]["micro"]) == (15, 3, 4)
-    assert prf_tuple(t["without_types"]["conditional_on_alignment"]["micro"]) == (9, 2, 3)
+    assert prf_tuple(t["with_types"]["conditional_on_alignment"]["micro"]) == (14, 3, 5)
+    assert prf_tuple(t["without_types"]["conditional_on_alignment"]["micro"]) == (8, 2, 4)
     docs = metrics["documents"]
     assert prf_tuple(docs["doc-001"]["triples"]["with_types"]["conditional_on_alignment"]) == (5, 2, 2)
     assert prf_tuple(docs["doc-002"]["triples"]["without_types"]["conditional_on_alignment"]) == (3, 0, 0)
@@ -159,14 +159,14 @@ def test_gap_detects_shacl_valid_but_wrong_graphs(metrics):
     g = metrics["triples"]["gap"]
     assert g["conformant_documents"] == 3            # every document conforms, and every one of them is wrong
     assert g["share_conformant_graphs_with_error"] == 1.0
-    assert g["conformant_triples"] == 26             # 12 + 6 + 8
+    assert g["conformant_triples"] == 25             # 12 + 6 + 7 (doc-003 has no existence_status, see test_eval_score_attr_date_rel)
     assert g["conformant_wrong_or_unsupported_triples"] == 11   # (2 + 5) + 1 + (0 + 3)
-    assert g["share_conformant_triples_wrong"] == approx(11 / 26)
+    assert g["share_conformant_triples_wrong"] == approx(11 / 25)
     docs = metrics["documents"]
     d1, d2, d3 = (docs[d]["triples"]["gap"] for d in ("doc-001", "doc-002", "doc-003"))
     assert (d1["triples"], d1["wrong_triples"], d1["unsupported_triples"]) == (12, 2, 5)  # label, style; Kathmandu x2, time-span x3
     assert (d2["wrong_triples"], d2["unsupported_triples"]) == (1, 0)                    # wrong class
-    assert (d3["triples"], d3["wrong_triples"], d3["unsupported_triples"]) == (8, 0, 3)  # invented time-span
+    assert (d3["triples"], d3["wrong_triples"], d3["unsupported_triples"]) == (7, 0, 3)  # invented time-span
     assert d1["conformant"] and d2["conformant"] and d3["conformant"]
 
 
@@ -211,7 +211,7 @@ def test_non_conformant_graph_is_excluded_from_the_gap(tmp_path):
     assert m["documents"]["doc-002"]["triples"]["validity"]["conformant"] is False
     assert m["triples"]["validity"]["conformance_rate"] == approx(2 / 3)    # doc-001 and doc-003 still conform
     assert m["triples"]["gap"]["conformant_documents"] == 2
-    assert m["triples"]["gap"]["conformant_triples"] == 20                 # doc-002's 6 triples are excluded
+    assert m["triples"]["gap"]["conformant_triples"] == 19                 # doc-002's 6 triples are excluded
     assert m["triples"]["gap"]["conformant_wrong_or_unsupported_triples"] == 10   # 7 + 3, no doc-002 error counted
 
 

@@ -27,7 +27,8 @@
       },
       "existence_status": "Extant",
       "sensitivity": "public",
-      "license": "CC-BY-4.0"
+      "license": "CC-BY-4.0",
+      "has_current_location": "heritageGraph:place-bhaktapur"
     }
   ]
 }
