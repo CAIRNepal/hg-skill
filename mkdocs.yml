@@ -1,0 +1,56 @@
+site_name: HeritageGraph Contributor Guide
+site_description: How to contribute Nepal's cultural heritage to HeritageGraph, and how the tools work
+site_url: https://cairnepal.github.io/hg-skill/
+repo_url: https://github.com/CAIRNepal/hg-skill
+repo_name: CAIRNepal/hg-skill
+edit_uri: edit/main/docs/guide/
+docs_dir: docs/guide
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.footer
+    - navigation.top
+    - content.code.copy
+    - search.highlight
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: deep orange
+      toggle: {icon: material/weather-night, name: Dark mode}
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: deep orange
+      toggle: {icon: material/weather-sunny, name: Light mode}
+  # No web fonts: Devanagari falls back to the reader's system fonts.
+  font: false
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+nav:
+  - Home: index.md
+  - For contributors:
+      - Getting started: contributors/start.md
+      - Care with sensitive material: contributors/care.md
+      - Your first contribution: contributors/first-contribution.md
+      - Answering questions: contributors/questions.md
+      - Finishing and uploading: contributors/submit.md
+      - Troubleshooting: contributors/troubleshooting.md
+      - Glossary: glossary.md
+  - Software used: software.md
+  - Command reference: commands.md
+  - For developers:
+      - Developer guide: developers/index.md
+      - Architecture: developers/architecture.md
+      - Extending the project: developers/extending.md
+      - Testing, CI and releases: developers/testing.md

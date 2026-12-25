@@ -171,6 +171,7 @@ def test_conflicts_quotes_and_dates_become_questions_and_keep_both_records_both(
     pipeline(run, mirror, ok=(0, 1))  # a written date without a calendar fails SHACL until answered
     found = {i["kind"]: i for i in review.open_issues(run)}
     assert {"conflict", "run_duplicate", "quote", "date_era"} <= set(found)
+    assert "NS" not in [o["key"] for o in found["date_era"]["options"]]  # NS 1990 is in the future
     review.decide(run, found["date_era"]["id"], "VS")
     review.decide(run, found["run_duplicate"]["id"], "same")
     review.decide(run, found["conflict"]["id"], "keep_both")

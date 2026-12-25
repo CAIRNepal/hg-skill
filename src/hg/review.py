@@ -177,7 +177,9 @@ def checklist(run_dir: Path, mirror=None) -> List[Dict[str, Any]]:
     cited = {(r if isinstance(r, str) else r.get("chunk_id")) for refs in run.refs.values() for r in refs}
     skipped = _read(run_dir / "skipped_chunks.json", {})
     unprocessed = [c for c in run.chunks if c not in cited and c not in skipped]
-    unsourced = sorted({f["entity"] for f in every if not f["sourced"]})
+    # Records the tool writes itself (calendars, conflicting claims) have no source passage of their own.
+    unsourced = sorted({f["entity"] for f in every if not f["sourced"]
+                        and f["collection"] not in ("calendar_systems", "data_sources", "assertions")})
     checked = [f for f in sample(run_dir) if f["status"] == "ai_suggested"]
 
     def item(key, ok, detail, blocking=False):

@@ -11,6 +11,8 @@ You give it a document. It gives you a Turtle graph that conforms to the Heritag
 
 ---
 
+**Documentation:** <https://cairnepal.github.io/hg-skill/>: guides for heritage contributors (no programming needed) and for developers.
+
 ## Contents
 
 - [Installation](#installation)

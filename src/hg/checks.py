@@ -9,6 +9,7 @@ import hashlib
 import json
 import math
 import re
+from datetime import date
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 import sys
@@ -223,6 +224,8 @@ def _date_issues(run: Run) -> List[Dict[str, Any]]:
         options = []
         for era, label in (("VS", "Bikram Sambat"), ("NS", "Nepal Sambat"), ("CE", "Common Era")):
             b = cc.convert(f"{era} {written.split()[-1]}")
+            if int(b["date_earliest"][:4]) > date.today().year:
+                continue  # e.g. 1621 read as Nepal Sambat would lie in the future
             fields = {k: b[k] for k in ("date_earliest", "date_latest", "date_precision")}
             fields["calendar_system"] = f"heritageGraph:calendar-{era.lower()}"
             options.append(opt(era, label, f"{b['date_earliest'][:4]} to {b['date_latest'][:4]} CE", fields=fields))
@@ -278,11 +281,30 @@ def _safety_issues(run: Run) -> List[Dict[str, Any]]:
     return out
 
 
+# Rule failures in words a heritage expert can act on: (text found in the SHACL message, explanation).
+PLAIN_RULES = (
+    (("calendarSystem", "recordedDate"), "has a date as written but no calendar. Say which calendar it uses."),
+    (("existenceStatus", "P55_has_current_location"),
+     "is recorded as still standing, so it needs a location. Add where it is."),
+)
+
+
+def _plain_rule(run: Run, violation: Dict[str, Any]) -> str:
+    message = violation.get("message") or violation.get("constraint", "SHACL violation")
+    found = ap.find(run.data, violation.get("focusNode", ""))
+    name = f"'{names_in(found[1])}'" if found else violation.get("focusNode", "")
+    for words, explanation in PLAIN_RULES:
+        if all(w in message for w in words):
+            return f"{name} {explanation}"
+    return f"{name} does not meet a data rule: {message}"
+
+
 def _shacl_issues(run: Run) -> List[Dict[str, Any]]:
     report = _read(run.dir / "04_shacl_report.json", {})
-    out = [issue("shacl", v["focusNode"], v.get("message") or v.get("constraint", "SHACL violation"), [],
-                 values=[v.get("path"), v.get("constraint")], severity="blocking",
-                 reason=f"Fix the data with `hg edit`; path {v.get('path')}")
+    out = [issue("shacl", v["focusNode"], _plain_rule(run, v), [],
+                 values=[v.get("path"), v.get("constraint"), v.get("message")], severity="blocking",
+                 reason="Correct the record; your AI assistant can do it with `hg edit`",
+                 evidence=[{"from": "record", "text": v.get("message")}])
            for v in report.get("violations", [])]
     if report.get("vacuous"):
         out.append(issue("shacl", "graph", "SHACL validated nothing (vacuous graph).", [], severity="blocking"))
