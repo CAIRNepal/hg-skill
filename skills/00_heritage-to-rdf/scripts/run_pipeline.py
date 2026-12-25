@@ -146,7 +146,9 @@ def run_pipeline(
 
     # Stage 2: Entity resolution if 01_extracted.json exists and (02_resolved.json missing or interactive review requested)
     p2 = ws.artifact_path(2)
-    if p1.exists() and (not p2.exists() or interactive or bool(ws.changed_inputs(2))):
+    log = ws.run_dir / "decisions.jsonl"
+    decided = log.exists() and p2.exists() and log.stat().st_mtime_ns > p2.stat().st_mtime_ns
+    if p1.exists() and (not p2.exists() or interactive or decided or bool(ws.changed_inputs(2))):
         resolve_cmd = [
             sys.executable, resolve_dir / "scripts" / "resolve_entities.py",
             "--run-dir", str(ws.run_dir), "--base", base_uri

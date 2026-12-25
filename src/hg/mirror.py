@@ -13,6 +13,8 @@ from typing import Any, Dict, List, Optional, Set, Union
 
 import pyoxigraph as ox
 
+from hg.matching import match_key
+
 logger = logging.getLogger(__name__)
 
 HG_BASE_URI = "https://w3id.org/heritagegraph/"
@@ -189,6 +191,51 @@ class OxigraphMirror:
                 stream.replaced, HG_LEGACY_BASE_URI, HG_BASE_URI, file_path,
             )
 
+    def _label_index(self) -> list:
+        """(uri, label, folded label, match key, type) for every name in the store. Built once."""
+        size = len(self.store)
+        cached = getattr(self, "_index", None)
+        if cached and cached[0] == size:
+            return cached[1]
+        names = [
+            "http://www.w3.org/2000/01/rdf-schema#label",
+            "http://www.w3.org/2004/02/skos/core#prefLabel",
+            "http://www.w3.org/2004/02/skos/core#altLabel",
+            "http://schema.org/name", "https://schema.org/name", f"{HG_BASE_URI}name",
+        ]
+        rdf_type = ox.NamedNode("http://www.w3.org/1999/02/22-rdf-syntax-ns#type")
+        rows = []
+        for predicate in names:
+            for quad in self.store.quads_for_pattern(None, ox.NamedNode(predicate), None, None):
+                if not isinstance(quad.subject, ox.NamedNode) or not isinstance(quad.object, ox.Literal):
+                    continue
+                types = [q.object.value for q in self.store.quads_for_pattern(quad.subject, rdf_type, None, None)]
+                label = quad.object.value
+                for cand_type in types or [None]:
+                    rows.append((quad.subject.value, label, fold(label), match_key(label), cand_type))
+        self._index = (size, rows)
+        return rows
+
+    def facts(self, uri: str) -> Dict[str, List[str]]:
+        """{predicate local name: values} stated about an entity."""
+        out: Dict[str, List[str]] = {}
+        try:
+            node = ox.NamedNode(self.expand_uri(uri))
+        except ValueError:
+            return out
+        for quad in self.store.quads_for_pattern(node, None, None, None):
+            name = re.split(r"[#/]", quad.predicate.value)[-1]
+            out.setdefault(name, []).append(quad.object.value)
+        return out
+
+    def entities(self) -> list:
+        """(uri, label, type local name) of every named, typed entity."""
+        found = {}
+        for uri, label, _, _, cand_type in self._label_index():
+            if cand_type:
+                found.setdefault(uri, (uri, label, re.split(r"[#/]", cand_type)[-1]))
+        return sorted(found.values())
+
     def load_file(self, file_path: Union[str, Path]) -> None:
         """Load an additional RDF snapshot file into the active store."""
         p = Path(file_path)
@@ -287,6 +334,7 @@ class OxigraphMirror:
 
         clean_label = label.strip()
         norm_label = fold(clean_label)
+        wanted_key = match_key(clean_label)
 
         # Extract search tokens, prioritizing distinctive words over generic stop words
         stop_words = {
@@ -297,57 +345,17 @@ class OxigraphMirror:
         raw_words = re.findall(r"[\w]+", clean_label)
         all_words = [fold(w) for w in raw_words if len(w) >= 3]
         distinctive_words = [w for w in all_words if w not in stop_words]
-        query_words = distinctive_words if distinctive_words else all_words
-
-        # Escape strings for SPARQL query literal
-        escaped_exact = clean_label.lower().replace("\\", "\\\\").replace('"', '\\"')
-
-        filter_clauses = [f'LCASE(STR(?label)) = "{escaped_exact}"']
-        for w in query_words[:4]:
-            esc_w = w.replace("\\", "\\\\").replace('"', '\\"')
-            filter_clauses.append(f'CONTAINS(LCASE(STR(?label)), "{esc_w}")')
-
-        filter_expr = " || ".join(filter_clauses)
-
-        sparql_query = f"""
-        PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
-        PREFIX skos: <http://www.w3.org/2004/02/skos/core#>
-        PREFIX schema: <http://schema.org/>
-        PREFIX schema_https: <https://schema.org/>
-        PREFIX heritageGraph: <https://w3id.org/heritagegraph/>
-        PREFIX hg: <https://w3id.org/heritagegraph/>
-        PREFIX rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#>
-
-        SELECT DISTINCT ?uri ?label ?type WHERE {{
-          ?uri ?p ?label .
-          FILTER (?p IN (
-            rdfs:label,
-            skos:prefLabel,
-            skos:altLabel,
-            schema:name,
-            schema_https:name,
-            heritageGraph:name,
-            hg:name
-          ))
-          OPTIONAL {{ ?uri rdf:type ?type }}
-          FILTER ({filter_expr})
-        }}
-        """
-
-        try:
-            solutions = list(self.store.query(sparql_query))
-        except Exception as exc:
-            logger.warning("SPARQL mirror query failed: %s", exc)
-            return []
+        query_words = (distinctive_words if distinctive_words else all_words)[:4]
 
         candidates_by_uri: Dict[str, Dict[str, Any]] = {}
 
-        for sol in solutions:
-            uri = sol["uri"].value
-            cand_label = sol["label"].value
-            cand_type = sol["type"].value if sol["type"] is not None else None
-
-            cand_folded = fold(cand_label)
+        lowered = clean_label.lower()
+        for uri, cand_label, cand_folded, cand_key, cand_type in self._label_index():
+            key_match = bool(wanted_key) and cand_key == wanted_key
+            partial = len(wanted_key) >= 5 and wanted_key in cand_key  # part of a name, diacritics aside
+            if not (key_match or partial or cand_label.lower() == lowered
+                    or any(w in cand_label.lower() for w in query_words)):
+                continue
 
             # Score computation. "exact" means the folded labels are identical, nothing weaker: Stage 2
             # links automatically on a single "exact" candidate, so a near match must never carry it.
@@ -361,6 +369,10 @@ class OxigraphMirror:
             else:
                 score = round(SequenceMatcher(None, norm_label, cand_folded).ratio(), 3)
                 match_type = "close"
+            if partial and not key_match:
+                score = max(score, 0.75)
+            if key_match and match_type != "exact":
+                score = 0.93  # same name in another spelling or script: propose it, never link it
 
             # Entity type compatibility: a hard gate for "exact", a score adjustment for ranking. A same-label
             # entity of another type (the place "Patan" for a structure "Patan") stays a candidate for human
@@ -386,6 +398,7 @@ class OxigraphMirror:
                     "source": "kg_mirror",
                     "match_type": match_type,
                     "type_compatible": type_compatible,
+                    "key_match": key_match,
                 }
 
         results = list(candidates_by_uri.values())

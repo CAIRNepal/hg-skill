@@ -33,3 +33,6 @@ hg_common = "skills/common"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.setuptools.package-data]
+hg = ["ui.html"]

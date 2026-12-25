@@ -1,0 +1,42 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>HeritageGraph review</title>
+<style>
+:root{color-scheme:light dark}body{font:15px/1.45 system-ui,sans-serif;max-width:60rem;margin:auto;padding:1rem}
+nav button{margin:0 .25rem .5rem 0}.card{border:1px solid #8886;border-radius:8px;padding:.75rem;margin:.6rem 0}
+.blocking{border-left:4px solid #c53}button{font:inherit;padding:.3rem .7rem}small{opacity:.7}
+table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #8884;padding:.3rem;text-align:left;vertical-align:top}
+.bar{height:.7rem;background:#47a;border-radius:3px;position:relative;min-width:3px}pre{white-space:pre-wrap}
+</style>
+<h1>HeritageGraph review</h1><p id="summary"></p><nav id="nav"></nav><main id="main"></main>
+<script>
+const TOKEN="__TOKEN__", views=["Questions","Facts","Timeline","Map","Activity","Completeness"];
+let view="Questions", state;
+// Everything from the source is untrusted: build the DOM with textContent only.
+function el(tag,text,attrs){const e=document.createElement(tag);if(text!=null)e.textContent=text;Object.assign(e,attrs||{});return e}
+function add(p,...c){p.append(...c);return p}
+async function api(path,body){const r=await fetch(path,{method:body?"POST":"GET",headers:{"X-HG-Token":TOKEN,"Content-Type":"application/json"},body:body&&JSON.stringify(body)});const j=await r.json();if(!r.ok)alert(j.error);return j}
+async function load(){state=await api("/api/state");draw()}
+async function act(path,body){await api(path,body);load()}
+function card(i){const c=add(el("div",null,{className:"card "+i.severity}),el("strong",i.question),el("div",i.kind+" · "+i.state+(i.reason?" · "+i.reason:""),{}));
+ for(const e of i.evidence)c.append(el("pre",(e.from==="kg"?"Graph: "+(e.label||"")+" "+e.iri:"Source: "+(e.quote||e.text||""))));
+ for(const o of i.options)c.append(el("button",o.label+(i.recommended===o.key?" (suggested)":""),{title:o.effect,onclick:()=>act("/api/decide",{issue:i.id,option:o.key})}));
+ if(i.decision)c.append(el("button","Undo",{onclick:()=>act("/api/undo",{decision:i.decision})}));return c}
+function table(head,rows){const t=el("table");add(t,add(el("tr"),...head.map(h=>el("th",h))));for(const r of rows)add(t,add(el("tr"),...r.map(x=>x instanceof Node?add(el("td"),x):el("td",typeof x==="object"?JSON.stringify(x):String(x)))));return t}
+const year=s=>parseInt(String(s).slice(0,String(s).startsWith("-")?5:4),10);
+function draw(){const s=state.status;document.getElementById("summary").textContent=s.run+" · "+s.open+" open ("+s.blocking+" blocking) · next: "+s.next_step;
+ const nav=document.getElementById("nav");nav.replaceChildren(...views.map(v=>el("button",v,{disabled:v===view,onclick:()=>{view=v;draw()}})));
+ const m=document.getElementById("main");m.replaceChildren();
+ if(view==="Questions")add(m,...(state.issues.length?state.issues.map(card):[el("p","No questions.")]));
+ if(view==="Facts")m.append(table(["Entity","Field","Value","Status","Check"],state.facts.map(f=>[f.entity,f.field,f.value,f.status+(f.sourced?"":" (no source)"),
+   add(el("span"),el("button","Correct",{onclick:()=>act("/api/decide",{issue:f.key,option:"correct"})}),el("button","Wrong",{onclick:()=>act("/api/decide",{issue:f.key,option:"wrong"})}),
+   el("button","Source",{onclick:async()=>{const x=await api("/api/explain?entity="+encodeURIComponent(f.entity));alert(x.sources.map(q=>(q.quote||q.text)+" "+JSON.stringify(q.span)).join("\n\n")||"No source")}}))])));
+ if(view==="Timeline"){const t=state.timeline;if(!t.length)return m.append(el("p","No dated events."));const lo=Math.min(...t.map(d=>year(d.from))),hi=Math.max(...t.map(d=>year(d.to)))+1;
+  m.append(table(["As written","CE","Eras",""],t.map(d=>{const b=el("div",null,{className:"bar"});b.style.marginLeft=(year(d.from)-lo)/(hi-lo)*100+"%";b.style.width=(year(d.to)-year(d.from)+1)/(hi-lo)*100+"%";return[d.label,year(d.from)+" – "+year(d.to),d.eras,b]})))}
+ if(view==="Map"){const p=state.map;if(!p.length)return m.append(el("p","No coordinates."));const ns="http://www.w3.org/2000/svg",svg=document.createElementNS(ns,"svg");svg.setAttribute("viewBox","0 0 600 400");
+  const xs=p.map(d=>d.lon),ys=p.map(d=>d.lat),sc=(v,a,n)=>20+(v-Math.min(...a))/((Math.max(...a)-Math.min(...a))||1)*n;
+  for(const d of p){const c=document.createElementNS(ns,"circle");c.setAttribute("cx",sc(d.lon,xs,560));c.setAttribute("cy",400-sc(d.lat,ys,360));c.setAttribute("r",5);c.setAttribute("fill",d.new?"#c53":"#47a");const t=document.createElementNS(ns,"title");t.textContent=d.name;c.append(t);svg.append(c)}add(m,el("small","Red: new. Blue: already in the graph. Positions only, no base map."),svg)}
+ if(view==="Activity")m.append(table(["When","What"],state.events.slice().reverse().map(e=>[e.at,e.message])));
+ if(view==="Completeness"){m.append(table(["Check","State","Detail"],state.checklist.map(c=>[c.check,c.ok?"ok":c.blocking?"blocks sign-off":"not met",c.detail])));
+  const n=el("input",null,{placeholder:"Your name"});add(m,n,el("button","Sign off as complete",{onclick:()=>n.value&&act("/api/complete",{signer:n.value})}),el("p",s.signed_off?"Signed off.":"Not signed off."))}}
+load();
+</script></html>

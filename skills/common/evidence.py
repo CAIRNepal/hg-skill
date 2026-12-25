@@ -115,7 +115,9 @@ def resolve(run_dir: Path, extracted: Dict[str, Any]) -> Dict[str, Any]:
     evidence, rights, unlinked, restricted = [], [], [], []
     for col, item in iter_entities(extracted):
         eid = str(item["id"])
-        linked = [chunks[c] for c in links.get(eid, []) if c in chunks]
+        original = str((item.get("resolution") or {}).get("original_id") or "")
+        cited = links.get(eid) or links.get(original) or []  # Stage 2 may have renamed the entity
+        linked = [chunks[c] for c in cited if c in chunks]
         spans = [c["evidence_span"] for c in linked if c.get("evidence_span")]
         tiers = [c.get("sensitivity") for c in linked]
         licenses = {c["license"] for c in linked if c.get("license")}
@@ -132,7 +134,7 @@ def resolve(run_dir: Path, extracted: Dict[str, Any]) -> Dict[str, Any]:
             basis = basis or "inline"
 
         if not linked and not item.get("sensitivity"):
-            if eid not in links and chunks:
+            if eid not in links and original not in links and chunks:
                 unlinked.append(eid)
             if run_floor != "public":
                 tiers.append(run_floor)
@@ -141,7 +143,7 @@ def resolve(run_dir: Path, extracted: Dict[str, Any]) -> Dict[str, Any]:
         sensitivity = most_restrictive(tiers)
         if spans:
             evidence.append({"id": eid, "collection": col, "evidence_span": spans[0], "spans": spans,
-                             "chunk_ids": links.get(eid, [])})
+                             "chunk_ids": cited})
         if sensitivity != "public" or licenses:
             rights.append({"id": eid, "collection": col, "sensitivity": sensitivity,
                            "license": "|".join(sorted(licenses)), "basis": basis or "default"})

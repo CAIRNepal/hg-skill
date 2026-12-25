@@ -33,6 +33,8 @@ for d in (COMMON_DIR, SRC_DIR, STAGE2_DIR):
 
 # run_workspace lives in skills/common, which is put on sys.path above; it is required.
 from run_workspace import RunWorkspace, atomic_write_json
+from hg import apply as curation
+from hg import decisions as decision_log
 
 try:
     from hg.mirror import OxigraphMirror, load_mirror
@@ -61,7 +63,7 @@ def _get_hg_subjects(store: ox.Store) -> Set[str]:
     subjects: Set[str] = set()
     for quad in store.quads_for_pattern(None, None, None):
         subj = quad.subject
-        if isinstance(subj, ox.NamedNode) and subj.value.startswith(HG_BASE_URI):
+        if isinstance(subj, ox.NamedNode) and subj.value.startswith(curation.PROJECT_PREFIXES):
             subjects.add(subj.value)
     return subjects
 
@@ -71,7 +73,7 @@ def _get_all_hg_object_refs(store: ox.Store) -> Set[str]:
     refs: Set[str] = set()
     for quad in store.quads_for_pattern(None, None, None):
         obj = quad.object
-        if isinstance(obj, ox.NamedNode) and obj.value.startswith(HG_BASE_URI):
+        if isinstance(obj, ox.NamedNode) and obj.value.startswith(curation.PROJECT_PREFIXES):
             refs.add(obj.value)
     return refs
 
@@ -118,6 +120,11 @@ def compute_diff(
     existing_references: List[Dict[str, Any]] = []
     suspected_duplicates: List[Dict[str, Any]] = []
 
+    # Pairs the contributor already answered ("different", or "not sure": left out of the bundle).
+    reviewed = {curation.expand(d["entity"])
+                for d in (decision_log.active(run_graph_path.parent))
+                if d.get("kind") == "possible_duplicate" and d.get("option") in ("different", "unsure")}
+
     # Classify each subject minted in this run
     for uri in sorted(run_subjects):
         if mirror.check_exact_uri(uri):
@@ -132,7 +139,7 @@ def compute_diff(
                 exact_cands = [c for c in candidates if c.get("match_type") == "exact"]
                 close_cands = [c for c in candidates if c.get("score", 0) >= 0.85]
 
-                if exact_cands or close_cands:
+                if (exact_cands or close_cands) and uri not in reviewed:
                     top_cands = (exact_cands or close_cands)[:3]
                     suspected_duplicates.append({
                         "uri": uri,

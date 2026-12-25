@@ -39,6 +39,7 @@ for d in (COMMON_DIR, SRC_DIR):
 # run_workspace lives in skills/common, which is put on sys.path above; it is required.
 from run_workspace import RunWorkspace, atomic_write, atomic_write_text, atomic_write_json, atomic_copy
 import evidence as ev
+from hg import review, safety
 
 HG_NS = Namespace("https://w3id.org/heritagegraph/")
 HG_GRAPH_NS = Namespace("https://w3id.org/heritagegraph/graph/")
@@ -216,8 +217,19 @@ def package_bundle(
     if extracted_path.exists():
         with open(extracted_path, encoding="utf-8") as f:
             extracted = json.load(f)
+    resolved_path = run_dir / "02_resolved.json"
+    if resolved_path.exists():  # Stage 2 may have renamed entities to their HeritageGraph IRIs
+        with open(resolved_path, encoding="utf-8") as f:
+            extracted = json.load(f)
     resolved = ev.resolve(run_dir, extracted)
+    plan = safety.plan(run_dir, extracted)
+    left_out = {URIRef(i) for i in plan["excluded"]}
     restricted_iris = {expand_id(i) for i in resolved["restricted"]}
+    # No file in the bundle may carry what the graph leaves out (Stage 2 may have renamed an entity).
+    hidden = set(left_out) | (restricted_iris if public_only else set())
+    hidden |= {expand_id(str((i.get("resolution") or {}).get("original_id")))
+               for _, i in ev.iter_entities(extracted)
+               if expand_id(i["id"]) in hidden and (i.get("resolution") or {}).get("original_id")}
 
     manifest_src = run_dir / "manifest.json"
     manifest_data: Dict[str, Any] = {}
@@ -239,6 +251,7 @@ def package_bundle(
                 excluded += 1
                 continue
             named_graph.add((s_, p_, o_))
+        withheld = safety.filter_graph(named_graph, extracted, plan)
         rights_for_graph = resolved if not public_only else {
             **resolved, "rights": [], "restricted_distribution": False}
         meta_graph = ds.graph(URIRef(f"{named_graph_uri}/meta"))
@@ -291,7 +304,9 @@ def package_bundle(
 
     # 4. Evidence spans: each entity's source chunks (01_evidence.json), plus any inline span
     evidence_path = bundle_dir / "evidence.json"
-    atomic_write_json(evidence_path, [e for e in resolved["evidence"] if not (public_only and expand_id(e["id"]) in restricted_iris)])
+    atomic_write_json(evidence_path, [
+        e for e in resolved["evidence"]
+        if expand_id(e["id"]) not in left_out and not (public_only and expand_id(e["id"]) in restricted_iris)])
     checksums["evidence.json"] = _sha256_file(evidence_path)
 
     # 5. Rights & sensitivity: most restrictive tier among each entity's source chunks. An entity with no
@@ -303,7 +318,8 @@ def package_bundle(
         "public_only": public_only,
         "excluded_triples": excluded,
         "unlinked_entities": resolved["unlinked"],
-        "entities": [r for r in resolved["rights"] if not (public_only and expand_id(r["id"]) in restricted_iris)],
+        "entities": [r for r in resolved["rights"] if expand_id(r["id"]) not in left_out
+                     and not (public_only and expand_id(r["id"]) in restricted_iris)],
     })
     checksums["rights.json"] = _sha256_file(rights_path)
 
@@ -311,15 +327,41 @@ def package_bundle(
     diff_src = run_dir / "05_diff_report.json"
     if diff_src.exists():
         diff_dest = bundle_dir / "diff_report.json"
-        atomic_copy(diff_src, diff_dest)
+        report = json.loads(diff_src.read_text(encoding="utf-8"))
+        for key in ("new_entities", "existing_references", "suspected_duplicates"):
+            report[key] = [r for r in report.get(key, []) if expand_id(r.get("uri", "")) not in hidden]
+        atomic_write_json(diff_dest, report)
         checksums["diff_report.json"] = _sha256_file(diff_dest)
 
     # 7. SHACL report
     shacl_src = run_dir / "04_shacl_report.json"
     if shacl_src.exists():
         shacl_dest = bundle_dir / "shacl_report.json"
-        atomic_copy(shacl_src, shacl_dest)
+        report = json.loads(shacl_src.read_text(encoding="utf-8"))
+        unsafe = hidden | {URIRef(i) for i in plan["withheld_locations"]}
+        for key in ("violations", "warnings"):  # messages quote the offending values
+            report[key] = [v for v in report.get(key, []) if URIRef(v.get("focusNode") or "") not in unsafe]
+        atomic_write_json(shacl_dest, report)
         checksums["shacl_report.json"] = _sha256_file(shacl_dest)
+
+    # 7b. What the platform reviewer should see first, and how to cite the dataset
+    summary_path = bundle_dir / "review_summary.json"
+    summary = review.review_summary(run_dir, plan)
+    visible = lambda ident: expand_id(str(ident)) not in hidden
+    for d in summary["decisions"]:
+        if not visible(d["entity"]):
+            d.update(entity="(left out)", issue=d["kind"], note="")
+    summary["open_issues"] = [i for i in summary["open_issues"] if visible(i["entity"])]
+    summary["temporary_ids"] = [i for i in summary["temporary_ids"] if visible(i)]
+    if public_only:
+        summary["excluded"] = {k: v for k, v in summary["excluded"].items() if URIRef(k) not in hidden}
+        summary["overridden_warnings"] = []
+    atomic_write_json(summary_path, summary)
+    checksums["review_summary.json"] = _sha256_file(summary_path)
+    if summary["signoff"]:
+        citation_path = bundle_dir / "CITATION.cff"
+        atomic_write_text(citation_path, review.citation(run_dir, summary["signoff"]["signed_by"]))
+        checksums["CITATION.cff"] = _sha256_file(citation_path)
 
     # 8. Write bundle.json
     bundle_meta = {

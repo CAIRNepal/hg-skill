@@ -36,6 +36,9 @@ except ImportError:
     from lookup_mirror import OxigraphMirror, load_mirror
 
 from gazetteer_match import fold, load_gazetteers
+from hg import apply as curation
+from hg import decisions as decision_log
+from hg.apply import PROJECT_PREFIXES
 
 
 def slugify(text: str) -> str:
@@ -165,6 +168,10 @@ def gazetteer_decision(hits: List[Dict[str, Any]], kind: str, context: str) -> D
     same_kind = [h for h in hits if h.get("kind") == kind]
     curated = [h for h in same_kind if h.get("gazetteer") == CURATED_GAZETTEER]
     if len(curated) == 1:
+        # A human decision is about one particular entity: it carries over only where the context agrees.
+        mine, theirs = context_words(context), context_words(curated[0].get("context", ""))
+        if kind in HOMONYM_PRONE_KINDS and mine and theirs and not (mine & theirs):
+            return {"hit": None, "reason": "human-curated entry was made in a different context (homonym risk)"}
         return {"hit": curated[0], "reason": "human-curated gazetteer entry"}
     if len(same_kind) != 1:
         reason = "no same-kind gazetteer entry" if not same_kind else f"{len(same_kind)} same-kind gazetteer entries"
@@ -201,7 +208,9 @@ def adopt_canonical_ids(data: Dict[str, Any], base: str) -> Dict[str, str]:
                 continue
             res = item.get("resolution") or {}
             uri = res.get("uri")
-            if res.get("status") != "linked" or not is_project_uri(uri, base):
+            held_by_hg = "kg_mirror" in str(res.get("source")) or any(
+                is_project_uri(uri, p) for p in (base,) + PROJECT_PREFIXES)
+            if res.get("status") != "linked" or not uri or not held_by_hg:
                 continue
             old = str(item["id"])
             if expand(old) == uri:
@@ -339,7 +348,9 @@ def resolve_container_entities(
                     continue
                 mirror_cands = mirror.find_candidate_entities(label=label, entity_type=default_kind, limit=5)
                 exact_matches = [c for c in mirror_cands if c.get("match_type") == "exact"]
-                if len(exact_matches) == 1:
+                # The same name under another spelling on a second entity makes the name alone unsafe.
+                rivals = {c["uri"] for c in mirror_cands if c.get("key_match")} - {c["uri"] for c in exact_matches}
+                if len(exact_matches) == 1 and not rivals:
                     cand = exact_matches[0]
                     item["resolution"] = {
                         "uri": cand["uri"],
@@ -545,7 +556,7 @@ def interactive_review_session(
         # Apply choice to resolved data
         target_entity = id_map.get(item["id"])
         if target_entity:
-            is_linked = "cair-nepal.org" not in selected_uri or "kg_mirror" in selected_source
+            is_linked = selected_uri != item["current_uri"]
             target_entity["resolution"] = {
                 "uri": selected_uri,
                 "source": selected_source,
@@ -689,6 +700,10 @@ def main(argv: Optional[List[str]] = None):
         with open(extracted_path, "r", encoding="utf-8") as f:
             data = json.load(f)
 
+        # Replay the contributor's decisions, so a rerun asks nothing twice.
+        live = decision_log.active(ws.run_dir) if ws else []
+        curation.apply_edits(data, live)
+
         result = resolve_container_entities(
             data,
             gazetteers_dir=gazetteers_dir,
@@ -699,6 +714,13 @@ def main(argv: Optional[List[str]] = None):
         resolved_data = result["data"]
         counts = result["counts"]
         review_queue = result["review_queue"]
+
+        review_queue = curation.apply_identity(resolved_data, review_queue, live)
+        counts = {k: 0 for k in counts}
+        for _, entity in curation.iter_entities(resolved_data):
+            state = (entity.get("resolution") or {}).get("status")
+            if state in counts:
+                counts[state] += 1
 
         curator_decisions = 0
         writeback_refused = 0

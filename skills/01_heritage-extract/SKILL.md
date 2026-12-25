@@ -26,6 +26,7 @@ Accuracy takes absolute precedence over completeness: downstream stages mint URI
    ```json
    {"links": {"heritageGraph:struct-nyatapola": ["chunk-001"], "heritageGraph:guthi-x": ["chunk-001", "chunk-004"]}}
    ```
+   Cite the sentence behind each fact when you can: `{"chunk_id": "chunk-001", "field": "existence_status", "quote": "<words copied exactly from the chunk>"}`. A quote that is not in the chunk is raised as a question.
 4. **Validate**: Run the quality gate script.
    ```bash
    python skills/01_heritage-extract/scripts/validate_extraction.py extracted.json

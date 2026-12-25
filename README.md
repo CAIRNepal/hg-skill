@@ -159,6 +159,24 @@ Run `hg <command> --help` for every option.
 
 ---
 
+## Curating a run
+
+The pipeline turns what it is unsure about into questions, and the contributor answers them. Every answer is saved in the run's `decisions.jsonl`, replayed on the next run, and reversible.
+
+| Command | Purpose |
+|---|---|
+| `hg status`, `hg next`, `hg decide`, `hg undo` | Where the run stands; one question at a time; record or revert the answer |
+| `hg edit`, `hg explain`, `hg check`, `hg conflicts` | Change a fact (logged); show its source; run all checks |
+| `hg find`, `hg schema`, `hg date` | Find an entity across scripts and spellings; allowed fields; NS, VS, Shaka and CE |
+| `hg gaps`, `hg links`, `hg impact` | What the graph is missing, what connects, what a contribution adds |
+| `hg runs`, `hg diff --between`, `hg merge`, `hg recheck` | Work across many runs and TTL files |
+| `hg complete`, `hg ui` | Completion checklist and sign-off; local review page on 127.0.0.1 |
+| `hg ingest`, `hg mcp` | Scans (needs Tesseract) and field packets; local MCP server |
+
+Every command takes `--json`. Exit codes: 0 done, 1 something needs attention, 2 wrong use.
+
+**Safeguards at bundling.** Exact locations of movable objects (idols, paubhas) are left out unless the contributor chooses to publish them, oral histories are left out without a `consent.json` record, and `review_summary.json` tells the platform reviewer what was decided, overridden or not checked. Location detection reads the run's own links and names; a reviewer should still read notes.
+
 ## HeritageGraph MCP server (curation)
 
 CAIR-Nepal runs a public, read-only MCP server over the live knowledge graph at `https://heritagegraph.cair-nepal.org/mcp`. This repository's [`.mcp.json`](.mcp.json) registers it for Claude Code. Agents use it to search entities, inspect them and browse the ontology while curating. `hg run` does not depend on it. See [curation-mcp.md](skills/heritagegraph-contribute/references/curation-mcp.md).

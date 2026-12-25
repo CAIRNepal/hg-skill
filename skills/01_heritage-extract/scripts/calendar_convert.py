@@ -133,6 +133,16 @@ def convert(text: str) -> Optional[Dict[str, object]]:
     }
 
 
+def from_ce(year: int) -> Dict[str, str]:
+    """The era years a Common Era year overlaps. Each era starts mid-year, so there are two."""
+    return {
+        "CE": str(year),
+        "NS": f"{year - 880}-{year - 879}",
+        "VS": f"{year + 56}-{year + 57}",
+        "SS": f"{year - 79}-{year - 78}",
+    }
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="Convert an era date as written to conservative Gregorian bounds.")
     ap.add_argument("date", help='Date as written, e.g. "NS 822", "VS 2045", "Saka 1600", "c. 1702 CE"')

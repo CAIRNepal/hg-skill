@@ -37,9 +37,15 @@ def cmd_sync(args: argparse.Namespace) -> int:
     elif getattr(args, "snapshots_only", False):
         target = "snapshot"
 
+    # A mirror built from the public endpoint is not the published snapshot: always try to replace it.
+    from hg.remote_mirror import is_endpoint_mirror
+
+    rebuild = not args.offline and target != "ontology" and is_endpoint_mirror(cache_dir)
+
     try:
         results = sync_assets(
             cache_dir=cache_dir,
+            force=rebuild,
             target=target,
             offline=args.offline,
             bucket=bucket_url if bucket_url else "cair-nepal-heritagegraph-opendata",
@@ -47,6 +53,18 @@ def cmd_sync(args: argparse.Namespace) -> int:
         print("Sync completed successfully.")
         return 0
     except Exception as exc:
+        missing = "404" in str(exc) and not bucket_url and not args.offline and target != "ontology"
+        if missing:
+            try:
+                from hg.remote_mirror import sync_from_endpoint
+
+                if target == "all":
+                    sync_assets(cache_dir=cache_dir, target="ontology")
+                path = sync_from_endpoint(cache_dir)
+                print(f"No snapshot is published yet; built a mirror from the public endpoint: {path}")
+                return 0
+            except Exception as fallback:
+                print(f"Public endpoint fallback failed: {fallback}", file=sys.stderr)
         print(f"Error during sync: {exc}", file=sys.stderr)
         return 1
 
@@ -60,6 +78,11 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
 
 def cmd_diff(args: argparse.Namespace) -> int:
+    if getattr(args, "between", None):
+        return cmd_diff_between(*args.between)
+    if not args.mirror:
+        print("hg diff needs --mirror SNAPSHOT (or --between RUN_A RUN_B)", file=sys.stderr)
+        return 2
     diff_script = SKILLS_DIR / "05_heritage-diff" / "scripts" / "diff_graph.py"
     if str(diff_script.parent) not in sys.path:
         sys.path.insert(0, str(diff_script.parent))
@@ -99,6 +122,14 @@ def cmd_bundle(args: argparse.Namespace) -> int:
         argv.append("--public-only")
 
     return bundle_main(argv)
+
+
+def cmd_diff_between(a: str, b: str) -> int:
+    from hg.commands import render
+    from hg.explore import diff_between
+
+    print(render(diff_between(Path(a), Path(b))))
+    return 0
 
 
 def cmd_eval_score(args: argparse.Namespace) -> int:
@@ -237,6 +268,7 @@ def cmd_run(args: argparse.Namespace) -> int:
             mirror_verification = "verified"
         except FileNotFoundError:
             mirror_path = None  # no synced snapshot: diff gate is skipped
+            print("WARNING: no KG snapshot, so the duplicate check is SKIPPED. Run `hg sync`.", file=sys.stderr)
         except ValueError as exc:  # includes ChecksumMismatchError
             print(f"Mirror snapshot verification failed: {exc}", file=sys.stderr)
             return 1
@@ -325,7 +357,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_diff = subparsers.add_parser("diff", help="Diff triplified graph against local KG mirror (Stage 05)")
     p_diff.add_argument("graph", nargs="?", default=None, help="Path to 03_graph.ttl or run directory")
     p_diff.add_argument("--run-dir", default=None, help="Pipeline run directory")
-    p_diff.add_argument("--mirror", required=True, help="Path to local KG mirror snapshot (.nt/.ttl)")
+    p_diff.add_argument("--between", nargs=2, metavar=("RUN_A", "RUN_B"), help="Compare two runs or graphs")
+    p_diff.add_argument("--mirror", default=None, help="Path to local KG mirror snapshot (.nt/.ttl)")
     p_diff.add_argument("--out", default=None, help="Output diff report JSON path")
     p_diff.add_argument("--no-fail", action="store_true", help="Do not exit with error on suspected duplicates")
     p_diff.set_defaults(func=cmd_diff)
@@ -395,6 +428,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_repro.add_argument("rest", nargs=argparse.REMAINDER, help="arguments for eval.reproducibility")
     p_repro.set_defaults(func=cmd_eval_reproduce)
     p_eval.set_defaults(func=lambda a: (p_eval.print_help(), 1)[1])
+
+    # Contributor commands (status, next, decide, ...)
+    from hg.commands import register
+
+    register(subparsers)
 
     return parser
 

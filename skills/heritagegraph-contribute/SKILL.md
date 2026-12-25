@@ -51,6 +51,33 @@ Activate this skill when:
    - Verify `06_contribution_bundle/` contains complete provenance.
    - Submit bundle via pull request to the CAIR-Nepal contributions repository.
 
+## Ask, do not guess (the contributor decides)
+
+Once `01_extracted.json` exists, drive the run with these commands (add `--json`):
+
+1. `hg run <run_dir>`, then `hg status <run_dir>`. It names the next step.
+2. `hg next <run_dir>` returns one question with its evidence and options. Show the evidence first, then ask the contributor with your host's question tool. Never preselect an answer and never answer for them.
+3. `hg decide <run_dir> <issue_id> <option> --note "<why>"`. `hg undo <run_dir>` reverts it.
+4. When no blocking question is left, `hg run <run_dir>` again to apply the answers.
+5. `hg complete <run_dir>` shows the checklist. The contributor signs with `--sign "<name>"` themselves, or in `hg ui <run_dir>`.
+6. `hg impact <run_dir>`, then the contributor uploads `06_contribution_bundle/` to the platform for review.
+
+**You may fix alone:** formatting, broken references, a missing required field whose value is quoted in the source. **You must ask about:** identity, a date with no era, conflicting facts, deletions, sensitivity, location and consent. Never change data only to make SHACL pass. Correct data with `hg edit` (logged and reversible), not by rewriting `01_extracted.json`.
+
+| Need | Command |
+|---|---|
+| Allowed fields of a class | `hg schema <collection>` |
+| Is it already in the graph? | `hg find "<name>" --kind structure` |
+| Convert a date | `hg date "NS 822"` |
+| Why is this fact here? | `hg explain <run_dir> <entity> [field]` |
+| What is missing, what connects | `hg gaps --for <run_dir>`, `hg links <run_dir>` |
+| Many runs | `hg runs`, `hg diff --between <a> <b>`, `hg merge <runs> --out all.ttl`, `hg recheck` |
+| Scan or field packet | `hg ingest <image or folder>` |
+
+A gap is an invitation: fill it only from a source. Before reading material the contributor marks as restricted, tell them a hosted AI agent sends the text to its provider, and get their agreement.
+
+**Questions about the graph** (Nepali, Newar or English): resolve names with `hg_search`, check terms with `hg_ontology`, prefer a predefined query (`hg_qa_list`), otherwise write SPARQL for `hg_sparql`. Say how you understood the question, link the records, say which are unreviewed and show the query. An empty result means "not recorded", not "does not exist".
+
 ## Curating with the HeritageGraph MCP Server (optional)
 
 If the `heritagegraph` MCP server is connected (tools named `hg_search`, `hg_describe`, `hg_ontology`, `hg_ask`, ...), use it to look up existing entities and ontology terms while extracting, resolving and reviewing duplicates. It is read-only over the live published graph and is not required by `hg run`. Never send `guthi-internal` or `restricted-sacred` source text to it, and call `hg_save_query` only when the user asks. Setup and rules: [curation-mcp.md](references/curation-mcp.md).

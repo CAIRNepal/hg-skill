@@ -643,6 +643,12 @@ class RunWorkspace:
 
         self.save_manifest(m)
 
+    def _event(self, message: str) -> None:
+        """Plain-language activity line in events.jsonl (see hg.decisions)."""
+        line = {"at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "message": message}
+        with open(self.run_dir / "events.jsonl", "a", encoding="utf-8", newline="\n") as f:
+            f.write(json.dumps(line, ensure_ascii=False) + "\n")
+
     @contextmanager
     def stage(
         self,
@@ -676,6 +682,8 @@ class RunWorkspace:
             stage_idx, stage_name, status=handle.status, metrics=handle.metrics,
             error=handle.error, outputs=handle.outputs,
         )
+        counts = ", ".join(f"{k} {v}" for k, v in handle.metrics.items() if isinstance(v, int) and v)
+        self._event(f"Stage {stage_idx} {stage_name or ''}: {handle.status}" + (f" ({counts})" if counts else ""))
 
     @_serialized
     def close_open_stages(self, error: str) -> None:
