@@ -48,8 +48,40 @@ The folder `06_contribution_bundle`:
     should not leave your computer. `manifest.json`, `bundle.json` and `provenance.ttl` also contain file paths from
     your computer, which may include your user name.
 
-Upload the bundle on the [HeritageGraph platform](https://heritagegraph.xyz). These tools do not upload for you. If you
-are unsure where the upload is, ask the CAIR-Nepal team.
+Upload it on the [HeritageGraph platform](https://heritagegraph.xyz), or with the platform's command line tool below.
+If you are unsure where the upload is on the website, ask the CAIR-Nepal team.
+
+## Uploading with the command line tool
+
+!!! warning "Not fully available yet"
+    Signing in and submitting need server features that were not released when this page was written. Until then the
+    tool answers "not found".
+
+[Install it](start.md#optional-the-platform-tool), then:
+
+```bash
+hg bundle <run folder> --public-only
+heritagegraph submit <run folder> --dry-run
+```
+
+The dry run uploads nothing. **Read its report:**
+
+- **Only some kinds of record are accepted:** structures, Buddhist monuments, festivals, deities, people, Guthis and
+  ritual events. Places, objects, dates and other records are left out, and so can be the links to them. Keep your run
+  folder so nothing is lost.
+- **"Updates existing"** means the record already in the graph will be changed, including its spelling.
+
+Then upload it yourself:
+
+```bash
+heritagegraph auth login
+heritagegraph submit <run folder> --title "..." --institution "..." --licence cc-by \
+  --review-summary <run folder>/06_contribution_bundle/review_summary.json
+```
+
+!!! danger "Bundle first, every time"
+    Without a bundle the tool uploads the unfiltered draft, including locations you chose to withhold. If you change an
+    answer, run the pipeline and bundle again before submitting.
 
 ## After review
 

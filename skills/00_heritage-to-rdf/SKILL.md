@@ -80,3 +80,5 @@ Report `graph.ttl` with:
 2. Resolution breakdown: linked URIs vs. minted local URIs.
 3. SHACL validation status.
 4. List of any dropped records or unresolved entities requiring human review.
+
+To send a finished run to the platform, follow the contributor skill's [platform-cli.md](../heritagegraph-contribute/references/platform-cli.md). Never upload `graph.ttl` directly: only a bundle has had the safeguards applied.

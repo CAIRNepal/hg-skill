@@ -8,6 +8,7 @@
 | Python 3.10+ | Runs the `hg` tools |
 | Git | Downloads and versions the project |
 | Node.js | Installs the skill (`npx skills`) |
+| [HeritageGraph CLI](https://github.com/CAIRNepal/heritagegraph/tree/main/cli) and uv (optional) | Searches published records and submits runs |
 | Tesseract (optional) | Reads text in images, on your computer |
 
 ## Python libraries

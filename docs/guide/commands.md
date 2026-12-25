@@ -62,4 +62,12 @@
 | `hg mcp` | Local MCP server over stdio: `run_status`, `next_issue`, `decide`, `undo`, `completeness` |
 | `hg eval` | Evaluation harness |
 
+## The platform CLI
+
+A separate program, `heritagegraph` (also installed as `hg`), from the
+[platform repository](https://github.com/CAIRNepal/heritagegraph/tree/main/cli). It passes `run`, `next`, `decide`,
+`check`, `bundle` and the other pipeline commands through to this project. `find`, `search`, `date` and `doctor` go to
+the platform instead; use `heritagegraph local <command>` to reach the pipeline versions. Run
+`heritagegraph help --json` for its full list, and see [Finishing and uploading](contributors/submit.md).
+
 Exit codes of the review commands: `0` success, `1` a check or gate did not pass, `2` wrong usage or missing input.

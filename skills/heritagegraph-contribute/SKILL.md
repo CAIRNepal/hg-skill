@@ -49,7 +49,7 @@ Activate this skill when:
 3. **Inspect Output & Submit**:
    - Review `05_diff_report.json` for new vs. existing entities.
    - Verify `06_contribution_bundle/` contains complete provenance.
-   - Submit bundle via pull request to the CAIR-Nepal contributions repository.
+   - Submit to the platform's review queue. With the platform CLI, follow [platform-cli.md](references/platform-cli.md): bundle first, dry run, then the contributor uploads. Otherwise they upload `06_contribution_bundle/` on the website.
 
 ## Ask, do not guess (the contributor decides)
 
@@ -60,7 +60,7 @@ Once `01_extracted.json` exists, drive the run with these commands (add `--json`
 3. `hg decide <run_dir> <issue_id> <option> --note "<why>"`. `hg undo <run_dir>` reverts it.
 4. When no blocking question is left, `hg run <run_dir>` again to apply the answers.
 5. `hg complete <run_dir>` shows the checklist. The contributor signs with `--sign "<name>"` themselves, or in `hg ui <run_dir>`.
-6. `hg impact <run_dir>`, then the contributor uploads `06_contribution_bundle/` to the platform for review.
+6. `hg impact <run_dir>`, then `hg bundle <run_dir> --public-only`, and the contributor uploads for review ([platform-cli.md](references/platform-cli.md)).
 
 **You may fix alone:** formatting, broken references, a missing required field whose value is quoted in the source. **You must ask about:** identity, a date with no era, conflicting facts, deletions, sensitivity, location and consent. Never change data only to make SHACL pass. Correct data with `hg edit` (logged and reversible), not by rewriting `01_extracted.json`.
 
@@ -74,6 +74,8 @@ Once `01_extracted.json` exists, drive the run with these commands (add `--json`
 | Many runs | `hg runs`, `hg diff --between <a> <b>`, `hg merge <runs> --out all.ttl`, `hg recheck` |
 | Scan or field packet | `hg ingest <image or folder>` |
 
+If the platform CLI is installed, `heritagegraph find "<name>"` also checks the live published records. It is a different program from `hg` in this skill.
+
 A gap is an invitation: fill it only from a source. Before reading material the contributor marks as restricted, tell them a hosted AI agent sends the text to its provider, and get their agreement.
 
 **Questions about the graph** (Nepali, Newar or English): resolve names with `hg_search`, check terms with `hg_ontology`, prefer a predefined query (`hg_qa_list`), otherwise write SPARQL for `hg_sparql`. Say how you understood the question, link the records, say which are unreviewed and show the query. An empty result means "not recorded", not "does not exist".
@@ -84,6 +86,7 @@ If the `heritagegraph` MCP server is connected (tools named `hg_search`, `hg_des
 
 ## Reference Guides
 
+- **Platform CLI**: [platform-cli.md](references/platform-cli.md) — Searching published records and submitting a run for review.
 - **Curation MCP**: [curation-mcp.md](references/curation-mcp.md) — Connecting to `https://heritagegraph.cair-nepal.org/mcp`, tools by stage, and data-handling rules.
 - **Setup & S3 Sync**: [setup-and-sync.md](references/setup-and-sync.md) — Anonymous S3 sync layout and offline modes.
 - **URI Minting Policy**: [uri-policy.md](references/uri-policy.md) — Transliteration, slug rules, and reuse-before-mint mandates.

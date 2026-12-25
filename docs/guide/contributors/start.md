@@ -53,4 +53,18 @@ The assistant runs these. You can too:
 !!! warning "Always sync before you start"
     Without a copy of the graph, the duplicate check is **skipped**. `hg run` prints a warning when this happens.
 
+## Optional: the platform tool
+
+A second program searches published records and submits your work. It needs
+[uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.11 or newer.
+
+```bash
+uv tool install "heritagegraph-cli[runs] @ git+https://github.com/CAIRNepal/heritagegraph#subdirectory=cli"
+heritagegraph doctor
+heritagegraph find "Nyatapola temple"
+```
+
+It also installs itself as `hg`. In this guide `heritagegraph` means this platform tool and `hg` means the tools that
+process your documents.
+
 Next: read [Care with sensitive material](care.md), then [Your first contribution](first-contribution.md).

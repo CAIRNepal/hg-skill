@@ -66,6 +66,18 @@ Ontology and new entities use `https://w3id.org/heritagegraph/`
 Existing entities in the live graph use `https://api.heritagegraph.cair-nepal.org/<kind>/<n>`. Code that recognises
 project IRIs must accept both.
 
+## Platform CLI
+
+[`heritagegraph-cli`](https://github.com/CAIRNepal/heritagegraph/tree/main/cli) lives in the platform repository. It
+runs `python -m hg.cli` for pipeline commands, using its own environment if it has `hg`, else `HG_SKILL_VENV` or
+`~/.heritagegraph/hg-skill-venv`. Changing a command name, exit code or `--json` output here can break it.
+
+Both packages declare a console script named `hg`. Installed into one environment, the later one wins, so skills call
+the pipeline as `python -m hg.cli`.
+
+`submit` reads `06_contribution_bundle/contribution-graph.nq`, or `03_graph.ttl` when there is no bundle, and keeps only
+the classes the platform catalog shows.
+
 ## HeritageGraph MCP server
 
 The public server at `https://heritagegraph.cair-nepal.org/mcp` is read-only and lives in the platform repository. It
